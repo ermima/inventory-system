@@ -8,7 +8,7 @@ import { twMerge } from 'tailwind-merge'
 import { UserRole } from '@/types/database'
 import { 
   Package, Store, FileText, ShoppingBag, Tag, 
-  Landmark, Users, UsersRound, TrendingUp, LayoutDashboard, X
+  Landmark, Users, UsersRound, TrendingUp, LayoutDashboard, X, Shield
 } from 'lucide-react'
 
 function cn(...inputs: ClassValue[]) {
