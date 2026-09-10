@@ -156,11 +156,11 @@ export default function ItemsClient({ initialItems }: { initialItems: InventoryI
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Item Name</label>
-                  <input required name="name" type="text" placeholder="e.g. Samsung Galaxy S23" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="name" type="text" placeholder="e.g. KELER" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Type/Category</label>
-                  <input required name="type" type="text" placeholder="e.g. Electronics" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="type" type="text" placeholder="e.g. Grocery" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Unit</label>
