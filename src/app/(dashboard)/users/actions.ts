@@ -6,53 +6,72 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { UserRole } from '@/types/database'
 
-// Helper to check if current user is ADMIN
+// Initialize Admin Client
+const supabaseAdmin = createAdminClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
 async function verifyAdmin() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return false
 
-  const { data } = await supabase
-    .from('user_roles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-
+  const { data } = await supabase.from('user_roles').select('role').eq('id', user.id).single()
   return data?.role === 'ADMIN'
 }
 
-export async function updateUserRole(userId: string, newRole: UserRole) {
+// CREATE USER ACTION
+export async function createUser(formData: FormData) {
   const isAdmin = await verifyAdmin()
   if (!isAdmin) return { error: 'Unauthorized. Admins only.' }
 
-  // Use Admin client to bypass RLS for role updating
-  const supabaseAdmin = createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
+  const email = formData.get('email') as string
+  const password = formData.get('password') as string
+  const role = formData.get('role') as UserRole
 
-  const { error } = await supabaseAdmin
-    .from('user_roles')
-    .upsert({ id: userId, role: newRole })
+  if (password.length < 6) return { error: 'Password must be at least 6 characters.' }
 
+  // 1. Create the user in Auth (email_confirm: true skips the email verification requirement)
+  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+    email: email,
+    password: password,
+    email_confirm: true 
+  })
+
+  if (authError) return { error: authError.message }
+
+  // 2. Assign their role in the database
+  if (authData.user) {
+    const { error: roleError } = await supabaseAdmin
+      .from('user_roles')
+      .upsert({ id: authData.user.id, role: role })
+
+    if (roleError) return { error: roleError.message }
+  }
+
+  revalidatePath('/users')
+  return { success: true }
+}
+
+// UPDATE ROLE ACTION
+export async function updateUserRole(userId: string, newRole: UserRole) {
+  const isAdmin = await verifyAdmin()
+  if (!isAdmin) return { error: 'Unauthorized' }
+
+  const { error } = await supabaseAdmin.from('user_roles').upsert({ id: userId, role: newRole })
   if (error) return { error: error.message }
 
   revalidatePath('/users')
   return { success: true }
 }
 
+// DELETE USER ACTION
 export async function deleteUser(userId: string) {
   const isAdmin = await verifyAdmin()
-  if (!isAdmin) return { error: 'Unauthorized. Admins only.' }
+  if (!isAdmin) return { error: 'Unauthorized' }
 
-  const supabaseAdmin = createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
-
-  // Delete user from Supabase Auth (cascades to user_roles automatically due to foreign key)
   const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
-
   if (error) return { error: error.message }
 
   revalidatePath('/users')
