@@ -26,6 +26,7 @@ const allMenuItems = [
   { name: 'Total Sells', href: '/total-sells', icon: TrendingUp, roles: ['ADMIN', 'MANAGER'] },
   { name: 'Bank Info', href: '/bank', icon: Landmark, roles: ['ADMIN'] },
   { name: 'Creditors', href: '/creditors', icon: Users, roles: ['ADMIN'] },
+  { name: 'Users', href: '/users', icon: Shield, roles: ['ADMIN'] },
 ]
 
 interface SidebarProps {
