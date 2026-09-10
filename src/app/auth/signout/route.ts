@@ -14,7 +14,12 @@ export async function POST(request: Request) {
   }
 
   revalidatePath('/', 'layout')
-  return NextResponse.redirect(new URL('/login', request.url), {
+
+  // Safely get the origin (handles localhost, Railway, and Cloudflare subdomains like inventory.smuniai.com)
+  const requestUrl = new URL(request.url)
+  const origin = request.headers.get('origin') || `${requestUrl.protocol}//${requestUrl.host}`
+
+  return NextResponse.redirect(`${origin}/login`, {
     status: 302,
   })
 }
