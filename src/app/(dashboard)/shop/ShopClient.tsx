@@ -6,7 +6,7 @@ import { InventoryItem, Customer, BankAccount, StoreLocation } from '@/types/dat
 import { formatETB } from '@/utils/formatters'
 import { 
   Search, ShoppingCart, Plus, Minus, Trash2, User, CreditCard, 
-  Banknote, UserPlus, ChevronDown, Building2, MapPin 
+  Banknote, UserPlus, ChevronDown, Building2, MapPin, PackageX
 } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
 import { processCheckoutAction, quickAddCustomerAction } from './actions'
@@ -63,7 +63,7 @@ export default function ShopClient({
   const [isAddingCustomer, setIsAddingCustomer] = useState(false)
   const [customerError, setCustomerError] = useState('')
 
-  // Close dropdown when clicked outside
+  // Close customer dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -74,17 +74,15 @@ export default function ShopClient({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  // Filter Items by Stock, Search, and Branch (for Admin)
+  // Filter Items by Stock, Search, and Branch
   const availableItems = useMemo(() => {
     return inventory.filter(item => {
       if (item.stock_quantity <= 0) return false
 
-      // Admin branch switcher filter
       if (userRole === 'ADMIN' && adminSelectedStore !== 'all') {
         if (item.store_id !== adminSelectedStore) return false
       }
 
-      // Search keyword filter
       const matchesSearch = 
         item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
         item.code.toLowerCase().includes(searchTerm.toLowerCase())
@@ -99,6 +97,7 @@ export default function ShopClient({
   )
 
   const totalAmount = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0)
+  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
 
   const addToCart = (product: InventoryItem) => {
     setCart(prev => {
@@ -163,7 +162,7 @@ export default function ShopClient({
       setIsConfirmOpen(false)
       
       setSuccessMessage('Sale completed successfully!')
-      setTimeout(() => setSuccessMessage(''), 3000)
+      setTimeout(() => setSuccessMessage(''), 3500)
       router.refresh()
     }
   }
@@ -190,12 +189,12 @@ export default function ShopClient({
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-10rem)] relative">
+    <div className="relative pb-6 lg:pb-0">
       
-      {/* Success Toast */}
+      {/* Toast Notification */}
       {successMessage && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg font-bold animate-in slide-in-from-top-5">
-          {successMessage}
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] bg-emerald-600 text-white px-6 py-3 rounded-xl shadow-2xl font-bold text-sm animate-in fade-in slide-in-from-top-4 flex items-center gap-2">
+          <span>✓</span> {successMessage}
         </div>
       )}
 
@@ -204,7 +203,7 @@ export default function ShopClient({
         isOpen={validationAlert.isOpen}
         title="Action Required"
         message={validationAlert.message}
-        confirmText="Okay, got it"
+        confirmText="Understood"
         cancelText="Close"
         type="danger"
         onConfirm={() => setValidationAlert({ isOpen: false, message: '' })}
@@ -226,7 +225,7 @@ export default function ShopClient({
 
       {/* Quick Add Customer Modal */}
       {isAddCustomerOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[80] p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b bg-gray-50 flex justify-between items-center">
               <h3 className="font-bold text-gray-900 flex items-center">
@@ -238,25 +237,25 @@ export default function ShopClient({
               {customerError && <div className="p-3 bg-red-50 text-red-500 text-sm rounded-lg">{customerError}</div>}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
-                <input required name="name" type="text" placeholder="e.g. Abebe Kebede" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand" />
+                <input required name="name" type="text" placeholder="e.g. John Doe" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand text-sm" />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Phone (Optional)</label>
-                  <input name="phone" type="tel" placeholder="+251..." className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand" />
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                  <input name="phone" type="tel" placeholder="+1..." className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand text-sm" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Email (Optional)</label>
-                  <input name="email" type="email" placeholder="email@example.com" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand" />
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                  <input name="email" type="email" placeholder="email@example.com" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand text-sm" />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Address (Optional)</label>
-                <input name="address" type="text" placeholder="City, Sub-city..." className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand" />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+                <input name="address" type="text" placeholder="City, State..." className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand text-sm" />
               </div>
               <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
-                <button type="button" onClick={() => setIsAddCustomerOpen(false)} className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg font-medium">Cancel</button>
-                <button type="submit" disabled={isAddingCustomer} className="px-4 py-2 bg-brand text-white rounded-lg font-bold">
+                <button type="button" onClick={() => setIsAddCustomerOpen(false)} className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg font-medium text-sm">Cancel</button>
+                <button type="submit" disabled={isAddingCustomer} className="px-5 py-2 bg-brand text-white rounded-lg font-bold text-sm shadow-sm hover:bg-brand-hover">
                   {isAddingCustomer ? 'Saving...' : 'Register'}
                 </button>
               </div>
@@ -265,238 +264,254 @@ export default function ShopClient({
         </div>
       )}
 
-      {/* LEFT SIDE: Products Grid */}
-      <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      {/* --- MAIN WORKSPACE CONTAINER --- */}
+      {/* On desktop, it takes full height. On mobile, it stacks naturally. */}
+      <div className="flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-8.5rem)]">
         
-        {/* Search & Branch Header Bar */}
-        <div className="p-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-center justify-between">
-          <div className="relative flex-1 w-full">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-            <input 
-              type="text" 
-              placeholder="Search items by name or code..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none shadow-sm text-sm"
-            />
+        {/* ================= LEFT SIDE: PRODUCTS GRID ================= */}
+        {/* On mobile, we give it a min-height so it scrolls internally. On desktop, flex-1 handles it. */}
+        <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-h-[500px] lg:min-h-0">
+          
+          {/* Search & Branch Header Bar */}
+          <div className="p-3 sm:p-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input 
+                type="text" 
+                placeholder="Search items by name or code..." 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-xs sm:text-sm bg-white"
+              />
+            </div>
+
+            {/* Admin Branch Switcher */}
+            {userRole === 'ADMIN' && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Building2 className="h-4 w-4 text-brand shrink-0" />
+                <select 
+                  value={adminSelectedStore}
+                  onChange={(e) => setAdminSelectedStore(e.target.value)}
+                  className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto"
+                >
+                  <option value="all">All Branches</option>
+                  {stores.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Non-Admin Staff Branch Badge */}
+            {userRole !== 'ADMIN' && assignedStore && (
+              <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-1.5 rounded-lg border border-brand/20 text-xs font-bold w-max">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>{assignedStore.name}</span>
+              </div>
+            )}
           </div>
-
-          {/* Admin Branch Switcher */}
-          {userRole === 'ADMIN' && (
-            <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto">
-              <Building2 className="h-4 w-4 text-brand" />
-              <select 
-                value={adminSelectedStore}
-                onChange={(e) => setAdminSelectedStore(e.target.value)}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto"
-              >
-                <option value="all">All Store Branches</option>
-                {stores.map(s => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Non-Admin Staff Branch Badge */}
-          {userRole !== 'ADMIN' && assignedStore && (
-            <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-2 rounded-lg border border-brand/20 text-xs font-bold">
-              <MapPin className="w-3.5 h-3.5" />
-              <span>{assignedStore.name}</span>
-            </div>
-          )}
-        </div>
-        
-        {/* Products Grid */}
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+          
+          {/* Scrollable Products Grid */}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-gray-50/30">
             {availableItems.length === 0 ? (
-              <div className="col-span-full text-center text-gray-500 py-16">
-                <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-                <p className="font-bold text-gray-700">No items available in stock</p>
-                <p className="text-xs text-gray-400 mt-1">
+              <div className="h-full flex flex-col items-center justify-center text-gray-400 py-16 text-center">
+                <PackageX className="w-12 h-12 text-gray-300 mb-2" />
+                <p className="font-bold text-gray-700 text-sm sm:text-base">No items available in stock</p>
+                <p className="text-xs text-gray-400 mt-1 max-w-xs">
                   {userRole !== 'ADMIN' && assignedStore 
                     ? `No inventory items are currently assigned to ${assignedStore.name}.`
                     : 'Check your branch filter or add stock in the Items page.'}
                 </p>
               </div>
             ) : (
-              availableItems.map(item => (
-                <div 
-                  key={item.id} 
-                  onClick={() => addToCart(item)}
-                  className="border border-gray-200 rounded-xl p-4 cursor-pointer hover:border-brand hover:shadow-md transition-all active:scale-95 bg-white group flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="text-xs text-gray-400 font-mono">{item.code}</span>
-                      {item.stores?.name && (
-                        <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-medium truncate max-w-[80px]">
-                          {item.stores.name}
-                        </span>
-                      )}
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                {availableItems.map(item => (
+                  <div 
+                    key={item.id} 
+                    onClick={() => addToCart(item)}
+                    className="border border-gray-200 rounded-xl p-3 sm:p-4 cursor-pointer hover:border-brand hover:shadow-md transition-all active:scale-95 bg-white group flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex justify-between items-start mb-1 gap-1">
+                        <span className="text-[11px] text-gray-400 font-mono truncate">{item.code}</span>
+                        {item.stores?.name && (
+                          <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-medium truncate max-w-[85px]">
+                            {item.stores.name}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-bold text-gray-900 leading-tight mb-2 group-hover:text-brand text-xs sm:text-sm line-clamp-2">
+                        {item.name}
+                      </h3>
                     </div>
-                    <h3 className="font-bold text-gray-900 leading-tight mb-2 group-hover:text-brand text-sm line-clamp-2">
-                      {item.name}
-                    </h3>
-                  </div>
 
-                  <div className="flex justify-between items-end mt-4 pt-2 border-t border-gray-50">
-                    <span className="font-extrabold text-gray-900 text-sm">{formatETB(item.price)}</span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 bg-brand-light text-brand rounded-md">
-                      Stock: {item.stock_quantity}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* RIGHT SIDE: Cart & POS Controls */}
-      <div className="w-full lg:w-[420px] flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-gray-200 bg-gray-900 text-white flex justify-between items-center">
-          <h2 className="font-bold flex items-center text-sm"><ShoppingCart className="mr-2 h-4 w-4" /> Current Sale</h2>
-          <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">{cart.length} items</span>
-        </div>
-
-        {/* Cart List */}
-        <div className="flex-1 overflow-y-auto bg-gray-50/50">
-          {cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center">
-              <ShoppingCart className="h-12 w-12 mb-3 opacity-20" />
-              <p className="text-sm">Cart is empty. Click on items to add them.</p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {cart.map(item => (
-                <li key={item.product.id} className="p-4 bg-white">
-                  <div className="flex justify-between mb-1">
-                    <span className="font-semibold text-gray-900 line-clamp-1 mr-2 text-sm">{item.product.name}</span>
-                    <span className="font-bold whitespace-nowrap text-sm">{formatETB(item.product.price * item.quantity)}</span>
-                  </div>
-                  <div className="flex justify-between items-center mt-2">
-                    <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
-                      <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
-                      <span className="w-8 text-center text-xs font-bold">{item.quantity}</span>
-                      <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
+                    <div className="flex justify-between items-end mt-3 pt-2 border-t border-gray-100">
+                      <span className="font-extrabold text-gray-900 text-xs sm:text-sm">{formatETB(item.price)}</span>
+                      <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 bg-brand-light text-brand rounded-md">
+                        Stock: {item.stock_quantity}
+                      </span>
                     </div>
-                    <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Checkout Form */}
-        <div className="p-4 border-t border-gray-200 bg-white space-y-3.5">
-          
-          {/* Customer Combobox */}
-          <div className="relative" ref={dropdownRef}>
-            <label className="text-xs font-bold text-gray-500 uppercase flex items-center justify-between mb-1">
-              <span className="flex items-center"><User className="w-3.5 h-3.5 mr-1" /> Customer (Required)</span>
-              <button onClick={() => setIsAddCustomerOpen(true)} className="text-brand hover:text-brand-hover flex items-center font-bold">
-                <Plus className="w-3 h-3 mr-0.5" /> New
-              </button>
-            </label>
-            
-            <div 
-              className="flex items-center w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent cursor-text"
-              onClick={() => setIsDropdownOpen(true)}
-            >
-              <input 
-                type="text"
-                placeholder="Search customer name or phone..."
-                value={customerSearch}
-                onChange={(e) => {
-                  setCustomerSearch(e.target.value)
-                  setSelectedCustomer(null)
-                  setIsDropdownOpen(true)
-                }}
-                className="w-full bg-transparent outline-none text-sm text-gray-900 placeholder-gray-400"
-              />
-              <ChevronDown className="w-4 h-4 text-gray-400 ml-2" />
-            </div>
-
-            {isDropdownOpen && (
-              <div className="absolute z-20 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
-                {filteredCustomers.length === 0 ? (
-                  <div className="p-3 text-xs text-gray-500 text-center">No customers found.</div>
-                ) : (
-                  <ul className="py-1">
-                    {filteredCustomers.map(c => (
-                      <li 
-                        key={c.id} 
-                        onClick={() => {
-                          setSelectedCustomer(c)
-                          setCustomerSearch(c.name)
-                          setIsDropdownOpen(false)
-                        }}
-                        className="px-3 py-2 text-xs hover:bg-brand-light hover:text-brand cursor-pointer flex justify-between items-center"
-                      >
-                        <span className="font-bold text-gray-800">{c.name}</span>
-                        {c.phone && <span className="text-gray-400">{c.phone}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                ))}
               </div>
             )}
           </div>
+        </div>
 
-          {/* Payment Method Selector */}
-          <div className="grid grid-cols-2 gap-2">
-            <button 
-              onClick={() => setPaymentMethod('CASH')}
-              className={`p-2 rounded-lg border flex items-center justify-center text-xs font-bold transition-all ${
-                paymentMethod === 'CASH' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-brand'
-              }`}
-            >
-              <Banknote className="w-3.5 h-3.5 mr-1.5" /> Cash
-            </button>
-            <button 
-              onClick={() => setPaymentMethod('TRANSFER')}
-              className={`p-2 rounded-lg border flex items-center justify-center text-xs font-bold transition-all ${
-                paymentMethod === 'TRANSFER' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-brand'
-              }`}
-            >
-              <CreditCard className="w-3.5 h-3.5 mr-1.5" /> Transfer
-            </button>
+        {/* ================= RIGHT SIDE: CART & POS CONTROLS ================= */}
+        {/* Takes full width on mobile. Fixed width on Desktop. */}
+        <div className="w-full lg:w-[420px] flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden shrink-0">
+          
+          {/* Cart Header */}
+          <div className="p-4 border-b border-gray-200 bg-gray-900 text-white flex justify-between items-center">
+            <h2 className="font-bold flex items-center text-sm">
+              <ShoppingCart className="mr-2 h-4 w-4 text-brand" /> Current Sale Cart
+            </h2>
+            <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">
+              {cart.length} items ({totalCartCount} qty)
+            </span>
           </div>
 
-          {/* Bank / Telebirr Account Dropdown */}
-          {paymentMethod === 'TRANSFER' && (
-            <div className="animate-in fade-in slide-in-from-top-1">
-              <select 
-                value={selectedBank} 
-                onChange={e => setSelectedBank(e.target.value)}
-                className="w-full p-2 bg-brand-light/30 border border-brand/40 rounded-lg text-xs font-semibold focus:ring-brand outline-none"
-              >
-                <option value="">-- Select Bank or Telebirr --</option>
-                {bankAccounts.map(b => (
-                  <option key={b.id} value={b.id}>{b.bank_name} ({b.account_number})</option>
+          {/* Scrollable Cart Items List */}
+          {/* On mobile, limits max height so checkout form is visible. On desktop, flex-1 takes remaining space. */}
+          <div className="flex-1 overflow-y-auto bg-gray-50/40 min-h-[180px] max-h-[35vh] lg:max-h-none">
+            {cart.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center min-h-[180px]">
+                <ShoppingCart className="h-10 w-10 mb-2 opacity-20" />
+                <p className="text-xs sm:text-sm">Cart is empty. Tap items to add them.</p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-gray-100">
+                {cart.map(item => (
+                  <li key={item.product.id} className="p-3.5 bg-white flex flex-col gap-2">
+                    <div className="flex justify-between items-start">
+                      <span className="font-bold text-gray-900 line-clamp-1 mr-2 text-xs sm:text-sm">{item.product.name}</span>
+                      <span className="font-extrabold whitespace-nowrap text-xs sm:text-sm text-gray-900">
+                        {formatETB(item.product.price * item.quantity)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
+                        <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
+                        <span className="w-8 text-center text-xs font-bold">{item.quantity}</span>
+                        <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
+                      </div>
+                      <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
                 ))}
-              </select>
-            </div>
-          )}
-
-          {/* Total & Checkout Button */}
-          <div className="flex justify-between items-center text-base font-extrabold text-gray-900 pt-2 border-t border-gray-100">
-            <span>Total:</span>
-            <span className="text-brand text-lg">{formatETB(totalAmount)}</span>
+              </ul>
+            )}
           </div>
 
-          <button 
-            onClick={handleInitiateCheckout}
-            disabled={cart.length === 0}
-            className="w-full py-3 bg-brand hover:bg-brand-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-extrabold rounded-lg shadow-sm transition-all active:scale-95 text-base flex items-center justify-center"
-          >
-            Complete Sale
-          </button>
+          {/* Checkout Form */}
+          <div className="p-4 border-t border-gray-200 bg-white space-y-3.5 shadow-sm">
+            
+            {/* Customer Searchable Combobox */}
+            <div className="relative" ref={dropdownRef}>
+              <label className="text-[11px] font-bold text-gray-500 uppercase flex items-center justify-between mb-1">
+                <span className="flex items-center"><User className="w-3.5 h-3.5 mr-1 text-brand" /> Customer (Required)</span>
+                <button onClick={() => setIsAddCustomerOpen(true)} className="text-brand hover:text-brand-hover flex items-center font-bold text-xs">
+                  <Plus className="w-3 h-3 mr-0.5" /> New
+                </button>
+              </label>
+              
+              <div 
+                className="flex items-center w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent cursor-text transition-all"
+                onClick={() => setIsDropdownOpen(true)}
+              >
+                <input 
+                  type="text"
+                  placeholder="Search customer by name or phone..."
+                  value={customerSearch}
+                  onChange={(e) => {
+                    setCustomerSearch(e.target.value)
+                    setSelectedCustomer(null)
+                    setIsDropdownOpen(true)
+                  }}
+                  className="w-full bg-transparent outline-none text-xs sm:text-sm text-gray-900 placeholder-gray-400"
+                />
+                <ChevronDown className="w-4 h-4 text-gray-400 ml-2 shrink-0" />
+              </div>
+
+              {isDropdownOpen && (
+                <div className="absolute z-20 bottom-full mb-1 w-full bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                  {filteredCustomers.length === 0 ? (
+                    <div className="p-3 text-xs text-gray-500 text-center">No customers found.</div>
+                  ) : (
+                    <ul className="py-1 divide-y divide-gray-50">
+                      {filteredCustomers.map(c => (
+                        <li 
+                          key={c.id} 
+                          onClick={() => {
+                            setSelectedCustomer(c)
+                            setCustomerSearch(c.name)
+                            setIsDropdownOpen(false)
+                          }}
+                          className="px-3 py-2 text-xs hover:bg-brand-light hover:text-brand cursor-pointer flex justify-between items-center"
+                        >
+                          <span className="font-bold text-gray-800">{c.name}</span>
+                          {c.phone && <span className="text-gray-400 font-mono">{c.phone}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Payment Method Selector */}
+            <div className="grid grid-cols-2 gap-2">
+              <button 
+                onClick={() => setPaymentMethod('CASH')}
+                className={`p-2 rounded-lg border flex items-center justify-center text-xs font-bold transition-all ${
+                  paymentMethod === 'CASH' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-brand'
+                }`}
+              >
+                <Banknote className="w-3.5 h-3.5 mr-1.5" /> Cash
+              </button>
+              <button 
+                onClick={() => setPaymentMethod('TRANSFER')}
+                className={`p-2 rounded-lg border flex items-center justify-center text-xs font-bold transition-all ${
+                  paymentMethod === 'TRANSFER' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-brand'
+                }`}
+              >
+                <CreditCard className="w-3.5 h-3.5 mr-1.5" /> Transfer
+              </button>
+            </div>
+
+            {/* Bank / Telebirr Account Dropdown */}
+            {paymentMethod === 'TRANSFER' && (
+              <div className="animate-in fade-in slide-in-from-top-1">
+                <select 
+                  value={selectedBank} 
+                  onChange={e => setSelectedBank(e.target.value)}
+                  className="w-full p-2 bg-brand-light/30 border border-brand/40 rounded-lg text-xs font-semibold focus:ring-brand outline-none"
+                >
+                  <option value="">-- Select Bank Account or Telebirr --</option>
+                  {bankAccounts.map(b => (
+                    <option key={b.id} value={b.id}>{b.bank_name} ({b.account_number})</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Total & Checkout Button */}
+            <div className="flex justify-between items-center text-sm sm:text-base font-extrabold text-gray-900 pt-2 border-t border-gray-100">
+              <span>Total:</span>
+              <span className="text-brand text-base sm:text-lg">{formatETB(totalAmount)}</span>
+            </div>
+
+            <button 
+              onClick={handleInitiateCheckout}
+              disabled={cart.length === 0}
+              className="w-full py-3 bg-brand hover:bg-brand-hover disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-extrabold rounded-lg shadow-sm transition-all active:scale-95 text-sm sm:text-base flex items-center justify-center"
+            >
+              Complete Sale
+            </button>
+          </div>
         </div>
       </div>
     </div>
