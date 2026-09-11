@@ -17,6 +17,10 @@ export interface InventoryItem {
   price: number;
   cost_price: number;
   stock_quantity: number;
+  store_id?: string; 
+  stores?: {         
+    name: string;
+  };
   created_at: string;
   updated_at: string;
 }
@@ -78,4 +82,13 @@ export interface Creditor {
   due_date: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface DailyCost {
+  id: string;
+  user_id: string;
+  amount: number;
+  reason: string;
+  created_at: string;
+  user_email?: string; // We will map this in the UI
 }

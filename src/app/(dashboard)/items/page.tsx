@@ -2,46 +2,47 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import ItemsClient from './ItemsClient'
-import { InventoryItem } from '@/types/database'
+import { InventoryItem, StoreLocation } from '@/types/database'
+
+export const revalidate = 0
 
 export default async function ItemsPage() {
   const supabase = await createClient()
 
-  // 1. Get current user
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // 2. Security Check: Only ADMIN or MANAGER can access this route
-  const { data: roleData } = await supabase
-    .from('user_roles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
+  const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single()
+  if (roleData?.role === 'SELLS') redirect('/')
 
-  if (roleData?.role === 'SELLS') {
-    // If a salesperson tries to visit /items directly via URL, kick them to dashboard
-    redirect('/')
-  }
-
-  // 3. Fetch Items from database, ordered by newest first
-  const { data: items, error } = await supabase
+  // Fetch Items AND join the Store name so we can display it in the table
+  const { data: items, error: itemsError } = await supabase
     .from('items')
-    .select('*')
+    .select('*, stores(name)')
     .order('created_at', { ascending: false })
 
-  if (error) {
-    console.error('Error fetching items:', error)
+  // Fetch all active stores to populate the dropdown in the Add Modal
+  const { data: stores, error: storesError } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('is_active', true)
+    .order('name', { ascending: true })
+
+  if (itemsError || storesError) {
+    console.error('Error fetching items or stores:', itemsError || storesError)
   }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Inventory Items</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage your product catalog, pricing, and stock.</p>
+        <p className="text-sm text-gray-500 mt-1">Manage your product catalog, pricing, stock, and branch allocations.</p>
       </div>
 
-      {/* Pass the data to our interactive Client Component */}
-      <ItemsClient initialItems={(items as InventoryItem[]) || []} />
+      <ItemsClient 
+        initialItems={(items as InventoryItem[]) || []} 
+        stores={(stores as StoreLocation[]) || []}
+      />
     </div>
   )
 }

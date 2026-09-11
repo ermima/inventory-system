@@ -2,7 +2,6 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import CustomersClient from './CustomersClient'
-import { Customer } from '@/types/database'
 
 export const revalidate = 0
 
@@ -13,7 +12,7 @@ export default async function CustomersPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // 2. Get User Role (to control UI permissions like Delete)
+  // 2. Get User Role
   let userRole = 'SELLS'
   const { data: roleData } = await supabase
     .from('user_roles')
@@ -25,25 +24,103 @@ export default async function CustomersPage() {
     userRole = roleData.role
   }
 
-  // 3. Fetch Customers
-  const { data: customers, error } = await supabase
-    .from('customers')
-    .select('*')
-    .order('created_at', { ascending: false })
+  // 3. Fetch Customers and their Sales in parallel
+  const [
+    { data: customers, error: custError },
+    { data: sales, error: salesError }
+  ] = await Promise.all([
+    supabase.from('customers').select('*').order('created_at', { ascending: false }),
+    supabase
+      .from('sales')
+      .select(`
+        id,
+        customer_id,
+        total_amount,
+        created_at,
+        sold_items (
+          quantity,
+          price_at_time,
+          items (
+            id,
+            name,
+            code,
+            unit
+          )
+        )
+      `)
+      .not('customer_id', 'is', null)
+  ])
 
-  if (error) {
-    console.error('Error fetching customers:', error)
+  if (custError || salesError) {
+    console.error('Error loading CRM data:', custError || salesError)
   }
+
+  // 4. Map and Aggregate products bought per customer
+  const enrichedCustomers = (customers || []).map((customer) => {
+    const customerSales = (sales || []).filter((s) => s.customer_id === customer.id)
+    const totalSpent = customerSales.reduce((sum, s) => sum + Number(s.total_amount), 0)
+
+    // Aggregate products bought
+    const productMap = new Map<string, {
+      id: string
+      name: string
+      code: string
+      unit: string
+      totalQuantity: number
+      totalSpent: number
+      lastBought: string
+    }>()
+
+    customerSales.forEach((sale) => {
+      sale.sold_items?.forEach((si: any) => {
+        const item = si.items
+        if (!item) return
+
+        const current = productMap.get(item.id) || {
+          id: item.id,
+          name: item.name,
+          code: item.code,
+          unit: item.unit || 'Pcs',
+          totalQuantity: 0,
+          totalSpent: 0,
+          lastBought: sale.created_at,
+        }
+
+        current.totalQuantity += Number(si.quantity)
+        current.totalSpent += Number(si.price_at_time) * Number(si.quantity)
+        if (new Date(sale.created_at) > new Date(current.lastBought)) {
+          current.lastBought = sale.created_at
+        }
+
+        productMap.set(item.id, current)
+      })
+    })
+
+    return {
+      ...customer,
+      totalSpent,
+      totalOrders: customerSales.length,
+      purchasedProducts: Array.from(productMap.values()),
+      recentSales: customerSales.map((s) => ({
+        id: s.id,
+        total_amount: Number(s.total_amount),
+        created_at: s.created_at,
+        itemsCount: s.sold_items?.length || 0,
+      })),
+    }
+  })
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Customers Database</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage your clients, contact information, and CRM data.</p>
+        <h1 className="text-2xl font-bold text-gray-900">Customers & Purchase History</h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Complete client directory with purchase tracking, item breakdown, and lifetime customer value.
+        </p>
       </div>
 
       <CustomersClient 
-        initialCustomers={(customers as Customer[]) || []} 
+        initialCustomers={enrichedCustomers} 
         userRole={userRole}
       />
     </div>

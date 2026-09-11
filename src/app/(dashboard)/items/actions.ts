@@ -15,6 +15,7 @@ export async function addItem(formData: FormData) {
     cost_price: parseFloat(formData.get('cost_price') as string),
     price: parseFloat(formData.get('price') as string),
     stock_quantity: parseInt(formData.get('stock_quantity') as string, 10),
+    store_id: formData.get('store_id') as string, // Grab the store_id from the form
   }
 
   const { error } = await supabase.from('items').insert([newItem])
@@ -32,9 +33,7 @@ export async function deleteItem(id: string) {
   
   const { error } = await supabase.from('items').delete().eq('id', id)
   
-  if (error) {
-    return { error: error.message }
-  }
+  if (error) return { error: error.message }
 
   revalidatePath('/items')
   return { success: true }

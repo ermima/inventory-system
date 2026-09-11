@@ -3,7 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import UsersClient from './UsersClient'
-import { UserRole } from '@/types/database'
+import { UserRole, StoreLocation } from '@/types/database'
 
 export const revalidate = 0
 
@@ -16,29 +16,40 @@ export default async function UsersPage() {
   const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single()
   if (roleData?.role !== 'ADMIN') redirect('/')
 
-  // Use Admin Client to securely fetch ALL users from the hidden auth system
+  // Admin Client
   const supabaseAdmin = createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-  const { data: authUsers, error: authError } = await supabaseAdmin.auth.admin.listUsers()
-  
-  // Fetch custom roles
-  const { data: userRoles, error: rolesError } = await supabaseAdmin.from('user_roles').select('*')
+  // Fetch Auth Users, Roles, and Branches
+  const [
+    { data: authUsers, error: authError },
+    { data: userRoles, error: rolesError },
+    { data: stores, error: storesError }
+  ] = await Promise.all([
+    supabaseAdmin.auth.admin.listUsers(),
+    supabaseAdmin.from('user_roles').select('*'),
+    supabaseAdmin.from('stores').select('*').eq('is_active', true).order('name', { ascending: true })
+  ])
 
-  if (authError || rolesError) {
-    console.error('Error fetching data:', authError || rolesError)
+  if (authError || rolesError || storesError) {
+    console.error('Error fetching admin data:', authError || rolesError || storesError)
   }
 
-  // Merge the auth users with our custom roles table
+  // Map users: read full_name straight from Supabase Auth user_metadata!
   const mappedUsers = authUsers?.users.map((u) => {
     const roleRecord = userRoles?.find(r => r.id === u.id)
+    const storeRecord = stores?.find(s => s.id === roleRecord?.store_id)
+
     return {
       id: u.id,
       email: u.email || 'No Email',
+      full_name: (u.user_metadata?.full_name as string) || (u.email ? u.email.split('@')[0] : 'Staff Member'),
       created_at: u.created_at,
-      role: (roleRecord?.role || 'SELLS') as UserRole
+      role: (roleRecord?.role || 'SELLS') as UserRole,
+      store_id: roleRecord?.store_id || null,
+      store_name: storeRecord?.name || 'Unassigned'
     }
   }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) || []
 
@@ -46,10 +57,13 @@ export default async function UsersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage system access, assign roles, and create new users.</p>
+        <p className="text-sm text-gray-500 mt-1">Manage staff accounts, assign branches, and modify system roles.</p>
       </div>
 
-      <UsersClient initialUsers={mappedUsers} />
+      <UsersClient 
+        initialUsers={mappedUsers} 
+        stores={(stores as StoreLocation[]) || []} 
+      />
     </div>
   )
 }

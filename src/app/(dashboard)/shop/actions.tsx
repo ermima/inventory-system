@@ -4,34 +4,63 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 
-export async function processCheckoutAction(totalAmount: number, cartItems: any[]) {
+export async function processCheckoutAction(
+  totalAmount: number, 
+  cartItems: any[],
+  paymentMethod: string,
+  bankAccountId: string | null,
+  customerId: string
+) {
   const supabase = await createClient()
-  
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  // Format cart items for our SQL RPC function
   const formattedItems = cartItems.map(item => ({
     item_id: item.product.id,
     quantity: item.quantity,
     price: item.product.price
   }))
 
-  // Call our enterprise transaction function
   const { data, error } = await supabase.rpc('process_checkout', {
     sale_user_id: user.id,
     sale_total: totalAmount,
-    cart_items: formattedItems
+    cart_items: formattedItems,
+    p_payment_method: paymentMethod,
+    p_bank_account_id: bankAccountId || null,
+    p_customer_id: customerId
   })
 
-  if (error) {
-    return { error: error.message }
-  }
+  if (error) return { error: error.message }
 
-  // Refresh all necessary pages so stock numbers update instantly!
   revalidatePath('/shop')
   revalidatePath('/items')
+  revalidatePath('/sold-items')
+  revalidatePath('/total-sells')
   revalidatePath('/')
   
   return { success: true, saleId: data }
+}
+
+export async function quickAddCustomerAction(formData: FormData) {
+  const supabase = await createClient()
+  
+  const newCustomer = {
+    name: formData.get('name') as string,
+    phone: formData.get('phone') as string,
+    email: formData.get('email') as string,
+    address: formData.get('address') as string,
+  }
+
+  const { data, error } = await supabase
+    .from('customers')
+    .insert([newCustomer])
+    .select()
+    .single()
+
+  if (error) return { error: error.message }
+
+  revalidatePath('/shop')
+  revalidatePath('/customers')
+  
+  return { success: true, customer: data }
 }
