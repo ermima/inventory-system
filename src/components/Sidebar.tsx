@@ -9,7 +9,7 @@ import { UserRole } from '@/types/database'
 import type { LucideIcon } from 'lucide-react'
 import {
   Package, Store, FileText, ShoppingBag, Tag,
-  Landmark, Users, UsersRound, TrendingUp, LayoutDashboard, X, Shield, Boxes, Wallet
+  Landmark, Users, UsersRound, TrendingUp, LayoutDashboard, X, Shield, Boxes, Wallet,BookUser
 } from 'lucide-react'
 
 function cn(...inputs: ClassValue[]) {
@@ -35,6 +35,7 @@ const allMenuItems: MenuItem[] = [
   { name: 'Customers', href: '/customers', icon: UsersRound, roles: ['ADMIN', 'MANAGER', 'SELLS'], group: 'Main' },
   { name: 'Item', href: '/items', icon: Package, roles: ['ADMIN', 'MANAGER'], group: 'Inventory' },
   { name: 'Store', href: '/store', icon: Store, roles: ['ADMIN', 'MANAGER'], group: 'Inventory' },
+  { name: 'Credit Sales', href: '/credit-sales', icon: BookUser, roles: ['ADMIN', 'MANAGER', 'SELLS'], group: 'Inventory' },
   { name: 'Daily Costs', href: '/costs', icon: Wallet, roles: ['ADMIN', 'MANAGER', 'SELLS'], group: 'Inventory' },
   { name: 'Report', href: '/report', icon: FileText, roles: ['ADMIN', 'MANAGER'], group: 'Inventory' },
   { name: 'Total Sells', href: '/total-sells', icon: TrendingUp, roles: ['ADMIN', 'MANAGER'], group: 'Inventory' },

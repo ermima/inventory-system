@@ -6,7 +6,7 @@ import { InventoryItem, Customer, BankAccount, StoreLocation } from '@/types/dat
 import { formatETB } from '@/utils/formatters'
 import { 
   Search, ShoppingCart, Plus, Minus, Trash2, User, CreditCard, 
-  Banknote, UserPlus, ChevronDown, Building2, MapPin, PackageX
+  Banknote, UserPlus, ChevronDown, Building2, MapPin, PackageX, Calendar
 } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
 import { processCheckoutAction, quickAddCustomerAction } from './actions'
@@ -44,8 +44,9 @@ export default function ShopClient({
   
   // Checkout States
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH')
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER' | 'CREDIT'>('CASH')
   const [selectedBank, setSelectedBank] = useState<string>('')
+  const [dueDate, setDueDate] = useState<string>('')
 
   // Searchable Dropdown States
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
@@ -135,6 +136,14 @@ export default function ShopClient({
       })
       return
     }
+    if (paymentMethod === 'CREDIT' && !dueDate) {
+      // Optional: You can remove this check if Due Date is strictly optional, but it's good practice for credit.
+      setValidationAlert({ 
+        isOpen: true, 
+        message: "You selected Credit. Please provide a Payment Due Date for this customer." 
+      })
+      return
+    }
     setIsConfirmOpen(true)
   }
 
@@ -145,7 +154,8 @@ export default function ShopClient({
       cart, 
       paymentMethod, 
       paymentMethod === 'TRANSFER' ? selectedBank : null, 
-      selectedCustomer!.id
+      selectedCustomer!.id,
+      paymentMethod === 'CREDIT' ? dueDate : null // Include Due Date for Credit
     )
     
     if (result.error) {
@@ -158,6 +168,7 @@ export default function ShopClient({
       setCustomerSearch('')
       setPaymentMethod('CASH')
       setSelectedBank('')
+      setDueDate('')
       setIsProcessing(false)
       setIsConfirmOpen(false)
       
@@ -198,7 +209,7 @@ export default function ShopClient({
         </div>
       )}
 
-      {/* Validation Alert Modal */}
+      {/* Validation Alert Modal (Replaces browser window.alert) */}
       <ConfirmModal 
         isOpen={validationAlert.isOpen}
         title="Action Required"
@@ -265,12 +276,11 @@ export default function ShopClient({
       )}
 
       {/* --- MAIN WORKSPACE CONTAINER --- */}
-      {/* On desktop, it takes full height. On mobile, it stacks naturally. */}
+      {/* flex-col on mobile (stacked), flex-row on desktop (side-by-side) */}
       <div className="flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-8.5rem)]">
         
         {/* ================= LEFT SIDE: PRODUCTS GRID ================= */}
-        {/* On mobile, we give it a min-height so it scrolls internally. On desktop, flex-1 handles it. */}
-        <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-h-[500px] lg:min-h-0">
+        <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-h-[450px] lg:min-h-0">
           
           {/* Search & Branch Header Bar */}
           <div className="p-3 sm:p-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
@@ -281,7 +291,7 @@ export default function ShopClient({
                 placeholder="Search items by name or code..." 
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-xs sm:text-sm bg-white"
+                className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-xs sm:text-sm bg-white shadow-sm"
               />
             </div>
 
@@ -292,7 +302,7 @@ export default function ShopClient({
                 <select 
                   value={adminSelectedStore}
                   onChange={(e) => setAdminSelectedStore(e.target.value)}
-                  className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto"
+                  className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto shadow-sm"
                 >
                   <option value="all">All Branches</option>
                   {stores.map(s => (
@@ -359,7 +369,6 @@ export default function ShopClient({
         </div>
 
         {/* ================= RIGHT SIDE: CART & POS CONTROLS ================= */}
-        {/* Takes full width on mobile. Fixed width on Desktop. */}
         <div className="w-full lg:w-[420px] flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden shrink-0">
           
           {/* Cart Header */}
@@ -373,10 +382,9 @@ export default function ShopClient({
           </div>
 
           {/* Scrollable Cart Items List */}
-          {/* On mobile, limits max height so checkout form is visible. On desktop, flex-1 takes remaining space. */}
-          <div className="flex-1 overflow-y-auto bg-gray-50/40 min-h-[180px] max-h-[35vh] lg:max-h-none">
+          <div className="flex-1 overflow-y-auto bg-gray-50/40 min-h-[150px] max-h-[30vh] lg:max-h-none">
             {cart.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center min-h-[180px]">
+              <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center min-h-[150px]">
                 <ShoppingCart className="h-10 w-10 mb-2 opacity-20" />
                 <p className="text-xs sm:text-sm">Cart is empty. Tap items to add them.</p>
               </div>
@@ -390,7 +398,7 @@ export default function ShopClient({
                         {formatETB(item.product.price * item.quantity)}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center">
+                    <div className="flex justify-between items-center mt-1">
                       <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
                         <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
                         <span className="w-8 text-center text-xs font-bold">{item.quantity}</span>
@@ -463,26 +471,34 @@ export default function ShopClient({
             </div>
 
             {/* Payment Method Selector */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button 
                 onClick={() => setPaymentMethod('CASH')}
-                className={`p-2 rounded-lg border flex items-center justify-center text-xs font-bold transition-all ${
+                className={`p-2 rounded-lg border flex items-center justify-center text-[11px] font-bold transition-all ${
                   paymentMethod === 'CASH' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-brand'
                 }`}
               >
-                <Banknote className="w-3.5 h-3.5 mr-1.5" /> Cash
+                <Banknote className="w-3.5 h-3.5 mr-1" /> Cash
               </button>
               <button 
                 onClick={() => setPaymentMethod('TRANSFER')}
-                className={`p-2 rounded-lg border flex items-center justify-center text-xs font-bold transition-all ${
+                className={`p-2 rounded-lg border flex items-center justify-center text-[11px] font-bold transition-all ${
                   paymentMethod === 'TRANSFER' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-brand'
                 }`}
               >
-                <CreditCard className="w-3.5 h-3.5 mr-1.5" /> Transfer
+                <CreditCard className="w-3.5 h-3.5 mr-1" /> Transfer
+              </button>
+              <button 
+                onClick={() => setPaymentMethod('CREDIT')}
+                className={`p-2 rounded-lg border flex items-center justify-center text-[11px] font-bold transition-all ${
+                  paymentMethod === 'CREDIT' ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-red-400'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5 mr-1" /> Credit
               </button>
             </div>
 
-            {/* Bank / Telebirr Account Dropdown */}
+            {/* Sub-inputs depending on Payment Method */}
             {paymentMethod === 'TRANSFER' && (
               <div className="animate-in fade-in slide-in-from-top-1">
                 <select 
@@ -495,6 +511,20 @@ export default function ShopClient({
                     <option key={b.id} value={b.id}>{b.bank_name} ({b.account_number})</option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {paymentMethod === 'CREDIT' && (
+              <div className="animate-in fade-in slide-in-from-top-1 bg-red-50 p-2.5 rounded-lg border border-red-100 flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-red-800 flex items-center shrink-0">
+                  <Calendar className="w-3.5 h-3.5 mr-1.5" /> Due Date:
+                </label>
+                <input 
+                  type="date" 
+                  value={dueDate}
+                  onChange={e => setDueDate(e.target.value)}
+                  className="w-full p-1.5 bg-white border border-red-200 rounded-md text-xs font-semibold focus:ring-red-500 outline-none"
+                />
               </div>
             )}
 

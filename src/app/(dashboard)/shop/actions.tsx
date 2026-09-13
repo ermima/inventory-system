@@ -9,7 +9,8 @@ export async function processCheckoutAction(
   cartItems: any[],
   paymentMethod: string,
   bankAccountId: string | null,
-  customerId: string
+  customerId: string,
+  dueDate: string | null
 ) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -21,46 +22,37 @@ export async function processCheckoutAction(
     price: item.product.price
   }))
 
+  const paymentStatus = paymentMethod === 'CREDIT' ? 'UNPAID' : 'PAID'
+
   const { data, error } = await supabase.rpc('process_checkout', {
     sale_user_id: user.id,
     sale_total: totalAmount,
     cart_items: formattedItems,
     p_payment_method: paymentMethod,
     p_bank_account_id: bankAccountId || null,
-    p_customer_id: customerId
+    p_customer_id: customerId,
+    p_payment_status: paymentStatus,
+    p_due_date: dueDate || null
   })
 
   if (error) return { error: error.message }
 
   revalidatePath('/shop')
-  revalidatePath('/items')
-  revalidatePath('/sold-items')
-  revalidatePath('/total-sells')
-  revalidatePath('/')
-  
+  revalidatePath('/credit-sales')
   return { success: true, saleId: data }
 }
 
 export async function quickAddCustomerAction(formData: FormData) {
   const supabase = await createClient()
-  
   const newCustomer = {
     name: formData.get('name') as string,
     phone: formData.get('phone') as string,
     email: formData.get('email') as string,
     address: formData.get('address') as string,
   }
-
-  const { data, error } = await supabase
-    .from('customers')
-    .insert([newCustomer])
-    .select()
-    .single()
-
+  const { data, error } = await supabase.from('customers').insert([newCustomer]).select().single()
   if (error) return { error: error.message }
-
   revalidatePath('/shop')
   revalidatePath('/customers')
-  
   return { success: true, customer: data }
 }
