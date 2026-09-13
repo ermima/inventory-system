@@ -6,7 +6,7 @@ import { InventoryItem, Customer, BankAccount, StoreLocation } from '@/types/dat
 import { formatETB } from '@/utils/formatters'
 import { 
   Search, ShoppingCart, Plus, Minus, Trash2, User, CreditCard, 
-  Banknote, UserPlus, ChevronDown, Building2, MapPin, PackageX, Calendar
+  Banknote, UserPlus, ChevronDown, Building2, MapPin, PackageX, Calendar, Edit3
 } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
 import { processCheckoutAction, quickAddCustomerAction } from './actions'
@@ -15,6 +15,7 @@ import { useRouter } from 'next/navigation'
 interface CartItem {
   product: InventoryItem
   quantity: number
+  customPrice: number
 }
 
 interface ShopProps {
@@ -27,68 +28,49 @@ interface ShopProps {
 }
 
 export default function ShopClient({ 
-  inventory, 
-  customers: initialCustomers, 
-  bankAccounts,
-  stores,
-  assignedStore,
-  userRole
+  inventory, customers: initialCustomers, bankAccounts, stores, assignedStore, userRole
 }: ShopProps) {
   const router = useRouter()
   
-  // Search and Branch Filter States
   const [searchTerm, setSearchTerm] = useState('')
   const [adminSelectedStore, setAdminSelectedStore] = useState<string>('all')
   const [cart, setCart] = useState<CartItem[]>([])
   const [customersList, setCustomersList] = useState<Customer[]>(initialCustomers)
   
-  // Checkout States
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER' | 'CREDIT'>('CASH')
   const [selectedBank, setSelectedBank] = useState<string>('')
   const [dueDate, setDueDate] = useState<string>('')
 
-  // Searchable Dropdown States
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [customerSearch, setCustomerSearch] = useState('')
   const dropdownRef = useRef<HTMLDivElement>(null)
 
-  // Modals & Notifications
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [successMessage, setSuccessMessage] = useState('')
   const [validationAlert, setValidationAlert] = useState<{isOpen: boolean, message: string}>({ isOpen: false, message: '' })
 
-  // Quick Add Customer States
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false)
   const [isAddingCustomer, setIsAddingCustomer] = useState(false)
   const [customerError, setCustomerError] = useState('')
 
-  // Close customer dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsDropdownOpen(false)
-      }
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) setIsDropdownOpen(false)
     }
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  // Filter Items by Stock, Search, and Branch
   const availableItems = useMemo(() => {
     return inventory.filter(item => {
       if (item.stock_quantity <= 0) return false
-
       if (userRole === 'ADMIN' && adminSelectedStore !== 'all') {
         if (item.store_id !== adminSelectedStore) return false
       }
-
-      const matchesSearch = 
-        item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-        item.code.toLowerCase().includes(searchTerm.toLowerCase())
-
-      return matchesSearch
+      return item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+             item.code.toLowerCase().includes(searchTerm.toLowerCase())
     })
   }, [inventory, searchTerm, adminSelectedStore, userRole])
 
@@ -97,7 +79,7 @@ export default function ShopClient({
     (c.phone && c.phone.includes(customerSearch))
   )
 
-  const totalAmount = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0)
+  const totalAmount = cart.reduce((sum, item) => sum + (item.customPrice * item.quantity), 0)
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
 
   const addToCart = (product: InventoryItem) => {
@@ -107,7 +89,7 @@ export default function ShopClient({
         if (existing.quantity >= product.stock_quantity) return prev
         return prev.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
       }
-      return [...prev, { product, quantity: 1 }]
+      return [...prev, { product, quantity: 1, customPrice: product.price }]
     })
   }
 
@@ -121,27 +103,20 @@ export default function ShopClient({
     }))
   }
 
+  const updateCustomPrice = (id: string, newPrice: string) => {
+    setCart(prev => prev.map(item => {
+      if (item.product.id === id) return { ...item, customPrice: Number(newPrice) || 0 }
+      return item
+    }))
+  }
+
   const handleInitiateCheckout = () => {
     if (!selectedCustomer) {
-      setValidationAlert({ 
-        isOpen: true, 
-        message: "A Customer is REQUIRED to complete a sale. Please search and select a customer, or register a new one." 
-      })
+      setValidationAlert({ isOpen: true, message: "A Customer is REQUIRED to complete a sale." })
       return
     }
     if (paymentMethod === 'TRANSFER' && !selectedBank) {
-      setValidationAlert({ 
-        isOpen: true, 
-        message: "You selected Transfer. Please select a registered Bank Account or Telebirr." 
-      })
-      return
-    }
-    if (paymentMethod === 'CREDIT' && !dueDate) {
-      // Optional: You can remove this check if Due Date is strictly optional, but it's good practice for credit.
-      setValidationAlert({ 
-        isOpen: true, 
-        message: "You selected Credit. Please provide a Payment Due Date for this customer." 
-      })
+      setValidationAlert({ isOpen: true, message: "Please select a registered Bank Account or Telebirr." })
       return
     }
     setIsConfirmOpen(true)
@@ -150,12 +125,9 @@ export default function ShopClient({
   const executeCheckout = async () => {
     setIsProcessing(true)
     const result = await processCheckoutAction(
-      totalAmount, 
-      cart, 
-      paymentMethod, 
+      totalAmount, cart, paymentMethod, 
       paymentMethod === 'TRANSFER' ? selectedBank : null, 
-      selectedCustomer!.id,
-      paymentMethod === 'CREDIT' ? dueDate : null // Include Due Date for Credit
+      selectedCustomer!.id, paymentMethod === 'CREDIT' ? dueDate : null
     )
     
     if (result.error) {
@@ -171,7 +143,6 @@ export default function ShopClient({
       setDueDate('')
       setIsProcessing(false)
       setIsConfirmOpen(false)
-      
       setSuccessMessage('Sale completed successfully!')
       setTimeout(() => setSuccessMessage(''), 3500)
       router.refresh()
@@ -202,14 +173,12 @@ export default function ShopClient({
   return (
     <div className="relative pb-6 lg:pb-0">
       
-      {/* Toast Notification */}
       {successMessage && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] bg-emerald-600 text-white px-6 py-3 rounded-xl shadow-2xl font-bold text-sm animate-in fade-in slide-in-from-top-4 flex items-center gap-2">
           <span>✓</span> {successMessage}
         </div>
       )}
 
-      {/* Validation Alert Modal (Replaces browser window.alert) */}
       <ConfirmModal 
         isOpen={validationAlert.isOpen}
         title="Action Required"
@@ -221,7 +190,6 @@ export default function ShopClient({
         onCancel={() => setValidationAlert({ isOpen: false, message: '' })}
       />
 
-      {/* Confirm Checkout Modal */}
       <ConfirmModal 
         isOpen={isConfirmOpen}
         title="Complete Sale?"
@@ -234,7 +202,6 @@ export default function ShopClient({
         onCancel={() => setIsConfirmOpen(false)}
       />
 
-      {/* Quick Add Customer Modal */}
       {isAddCustomerOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[80] p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
@@ -260,10 +227,6 @@ export default function ShopClient({
                   <input name="email" type="email" placeholder="email@example.com" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand text-sm" />
                 </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
-                <input name="address" type="text" placeholder="City, State..." className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand text-sm" />
-              </div>
               <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                 <button type="button" onClick={() => setIsAddCustomerOpen(false)} className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg font-medium text-sm">Cancel</button>
                 <button type="submit" disabled={isAddingCustomer} className="px-5 py-2 bg-brand text-white rounded-lg font-bold text-sm shadow-sm hover:bg-brand-hover">
@@ -275,14 +238,10 @@ export default function ShopClient({
         </div>
       )}
 
-      {/* --- MAIN WORKSPACE CONTAINER --- */}
-      {/* flex-col on mobile (stacked), flex-row on desktop (side-by-side) */}
       <div className="flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-8.5rem)]">
         
-        {/* ================= LEFT SIDE: PRODUCTS GRID ================= */}
+        {/* LEFT SIDE: PRODUCTS GRID */}
         <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-h-[450px] lg:min-h-0">
-          
-          {/* Search & Branch Header Bar */}
           <div className="p-3 sm:p-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -294,8 +253,6 @@ export default function ShopClient({
                 className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-xs sm:text-sm bg-white shadow-sm"
               />
             </div>
-
-            {/* Admin Branch Switcher */}
             {userRole === 'ADMIN' && (
               <div className="flex items-center gap-1.5 shrink-0">
                 <Building2 className="h-4 w-4 text-brand shrink-0" />
@@ -305,14 +262,10 @@ export default function ShopClient({
                   className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto shadow-sm"
                 >
                   <option value="all">All Branches</option>
-                  {stores.map(s => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
+                  {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
             )}
-
-            {/* Non-Admin Staff Branch Badge */}
             {userRole !== 'ADMIN' && assignedStore && (
               <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-1.5 rounded-lg border border-brand/20 text-xs font-bold w-max">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
@@ -321,17 +274,11 @@ export default function ShopClient({
             )}
           </div>
           
-          {/* Scrollable Products Grid */}
           <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-gray-50/30">
             {availableItems.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-gray-400 py-16 text-center">
                 <PackageX className="w-12 h-12 text-gray-300 mb-2" />
                 <p className="font-bold text-gray-700 text-sm sm:text-base">No items available in stock</p>
-                <p className="text-xs text-gray-400 mt-1 max-w-xs">
-                  {userRole !== 'ADMIN' && assignedStore 
-                    ? `No inventory items are currently assigned to ${assignedStore.name}.`
-                    : 'Check your branch filter or add stock in the Items page.'}
-                </p>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -354,7 +301,6 @@ export default function ShopClient({
                         {item.name}
                       </h3>
                     </div>
-
                     <div className="flex justify-between items-end mt-3 pt-2 border-t border-gray-100">
                       <span className="font-extrabold text-gray-900 text-xs sm:text-sm">{formatETB(item.price)}</span>
                       <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 bg-brand-light text-brand rounded-md">
@@ -368,10 +314,8 @@ export default function ShopClient({
           </div>
         </div>
 
-        {/* ================= RIGHT SIDE: CART & POS CONTROLS ================= */}
+        {/* RIGHT SIDE: CART */}
         <div className="w-full lg:w-[420px] flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden shrink-0">
-          
-          {/* Cart Header */}
           <div className="p-4 border-b border-gray-200 bg-gray-900 text-white flex justify-between items-center">
             <h2 className="font-bold flex items-center text-sm">
               <ShoppingCart className="mr-2 h-4 w-4 text-brand" /> Current Sale Cart
@@ -381,7 +325,6 @@ export default function ShopClient({
             </span>
           </div>
 
-          {/* Scrollable Cart Items List */}
           <div className="flex-1 overflow-y-auto bg-gray-50/40 min-h-[150px] max-h-[30vh] lg:max-h-none">
             {cart.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center min-h-[150px]">
@@ -391,22 +334,38 @@ export default function ShopClient({
             ) : (
               <ul className="divide-y divide-gray-100">
                 {cart.map(item => (
-                  <li key={item.product.id} className="p-3.5 bg-white flex flex-col gap-2">
+                  <li key={item.product.id} className="p-3 bg-white flex flex-col gap-2.5">
                     <div className="flex justify-between items-start">
-                      <span className="font-bold text-gray-900 line-clamp-1 mr-2 text-xs sm:text-sm">{item.product.name}</span>
-                      <span className="font-extrabold whitespace-nowrap text-xs sm:text-sm text-gray-900">
-                        {formatETB(item.product.price * item.quantity)}
-                      </span>
+                      <span className="font-bold text-gray-900 line-clamp-1 mr-2 text-sm">{item.product.name}</span>
+                      <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-md px-1.5 focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent">
+                        <Edit3 className="w-3 h-3 text-gray-400" />
+                        <input 
+                          type="number" 
+                          min="0"
+                          step="0.01"
+                          value={item.customPrice === 0 ? '' : item.customPrice}
+                          onChange={(e) => updateCustomPrice(item.product.id, e.target.value)}
+                          className="w-16 text-right font-extrabold text-brand bg-transparent outline-none text-sm py-1"
+                        />
+                        <span className="text-[10px] font-bold text-gray-500">ETB</span>
+                      </div>
                     </div>
+                    
                     <div className="flex justify-between items-center mt-1">
                       <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
-                        <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
                         <span className="w-8 text-center text-xs font-bold">{item.quantity}</span>
-                        <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
                       </div>
-                      <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-gray-500 border-r border-gray-200 pr-3">
+                          Sub: {formatETB(item.customPrice * item.quantity)}
+                        </span>
+                        <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -414,10 +373,8 @@ export default function ShopClient({
             )}
           </div>
 
-          {/* Checkout Form */}
           <div className="p-4 border-t border-gray-200 bg-white space-y-3.5 shadow-sm">
-            
-            {/* Customer Searchable Combobox */}
+            {/* Customer Dropdown */}
             <div className="relative" ref={dropdownRef}>
               <label className="text-[11px] font-bold text-gray-500 uppercase flex items-center justify-between mb-1">
                 <span className="flex items-center"><User className="w-3.5 h-3.5 mr-1 text-brand" /> Customer (Required)</span>
@@ -427,7 +384,7 @@ export default function ShopClient({
               </label>
               
               <div 
-                className="flex items-center w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent cursor-text transition-all"
+                className="flex items-center w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-brand cursor-text transition-all"
                 onClick={() => setIsDropdownOpen(true)}
               >
                 <input 
@@ -498,7 +455,6 @@ export default function ShopClient({
               </button>
             </div>
 
-            {/* Sub-inputs depending on Payment Method */}
             {paymentMethod === 'TRANSFER' && (
               <div className="animate-in fade-in slide-in-from-top-1">
                 <select 
@@ -528,7 +484,6 @@ export default function ShopClient({
               </div>
             )}
 
-            {/* Total & Checkout Button */}
             <div className="flex justify-between items-center text-sm sm:text-base font-extrabold text-gray-900 pt-2 border-t border-gray-100">
               <span>Total:</span>
               <span className="text-brand text-base sm:text-lg">{formatETB(totalAmount)}</span>

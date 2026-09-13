@@ -12,36 +12,60 @@ export default async function ItemsPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single()
-  if (roleData?.role === 'SELLS') redirect('/')
+  // 1. Fetch User Role & Assigned Branch
+  const { data: roleData } = await supabase
+    .from('user_roles')
+    .select('role, store_id, stores(id, name, location)')
+    .eq('id', user.id)
+    .single()
 
-  // Fetch Items AND join the Store name so we can display it in the table
-  const { data: items, error: itemsError } = await supabase
+  const userRole = roleData?.role || 'SELLS'
+  const userStoreId = roleData?.store_id
+  const assignedStore = roleData?.stores as unknown as StoreLocation | null
+
+  // Security: Sellers shouldn't access the raw inventory management page
+  if (userRole === 'SELLS') redirect('/')
+
+  // 2. Prepare Items Query
+  let itemsQuery = supabase
     .from('items')
     .select('*, stores(name)')
     .order('created_at', { ascending: false })
 
-  // Fetch all active stores to populate the dropdown in the Add Modal
-  const { data: stores, error: storesError } = await supabase
-    .from('stores')
-    .select('*')
-    .eq('is_active', true)
-    .order('name', { ascending: true })
+  // Security: If MANAGER is assigned to a branch, lock items to their branch
+  if (userRole !== 'ADMIN' && userStoreId) {
+    itemsQuery = itemsQuery.eq('store_id', userStoreId)
+  }
+
+  // 3. Fetch Data in Parallel
+  const [
+    { data: items, error: itemsError },
+    { data: stores, error: storesError }
+  ] = await Promise.all([
+    itemsQuery,
+    supabase.from('stores').select('*').eq('is_active', true).order('name', { ascending: true })
+  ])
 
   if (itemsError || storesError) {
-    console.error('Error fetching items or stores:', itemsError || storesError)
+    console.error('Error fetching data:', itemsError || storesError)
   }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Inventory Items</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage your product catalog, pricing, stock, and branch allocations.</p>
+        <p className="text-sm text-gray-500 mt-1">
+          {assignedStore && userRole !== 'ADMIN' 
+            ? `Managing inventory for: ${assignedStore.name}`
+            : 'Manage your product catalog, pricing, stock, and branch allocations.'}
+        </p>
       </div>
 
       <ItemsClient 
         initialItems={(items as InventoryItem[]) || []} 
         stores={(stores as StoreLocation[]) || []}
+        assignedStore={assignedStore}
+        userRole={userRole}
       />
     </div>
   )

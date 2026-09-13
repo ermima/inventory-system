@@ -1,21 +1,24 @@
 // src/app/(dashboard)/items/ItemsClient.tsx
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { InventoryItem, StoreLocation } from '@/types/database'
 import { formatETB, formatNumber } from '@/utils/formatters'
-import { Plus, Search, Trash2, Edit, MapPin } from 'lucide-react'
+import { Plus, Search, Trash2, Edit, MapPin, Building2 } from 'lucide-react'
 import { addItem, deleteItem } from './actions'
 import ConfirmModal from '@/components/ConfirmModal'
 
 interface ItemsClientProps {
   initialItems: InventoryItem[];
   stores: StoreLocation[];
+  assignedStore: StoreLocation | null;
+  userRole: string;
 }
 
-export default function ItemsClient({ initialItems, stores }: ItemsClientProps) {
+export default function ItemsClient({ initialItems, stores, assignedStore, userRole }: ItemsClientProps) {
   const [items, setItems] = useState<InventoryItem[]>(initialItems)
   const [searchTerm, setSearchTerm] = useState('')
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all')
   
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -27,11 +30,24 @@ export default function ItemsClient({ initialItems, stores }: ItemsClientProps) 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  const filteredItems = items.filter(item => 
-    item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    item.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (item.stores?.name && item.stores.name.toLowerCase().includes(searchTerm.toLowerCase()))
-  )
+  // Filter Items by Search AND Branch
+  const filteredItems = useMemo(() => {
+    return items.filter(item => {
+      // 1. Branch Filter (For Admins)
+      if (userRole === 'ADMIN' && selectedStoreFilter !== 'all') {
+        if (item.store_id !== selectedStoreFilter) return false
+      }
+
+      // 2. Search Keyword Filter
+      const searchLower = searchTerm.toLowerCase()
+      const matchesSearch = 
+        item.name.toLowerCase().includes(searchLower) || 
+        item.code.toLowerCase().includes(searchLower) ||
+        (item.stores?.name && item.stores.name.toLowerCase().includes(searchLower))
+
+      return matchesSearch
+    })
+  }, [items, searchTerm, selectedStoreFilter, userRole])
 
   async function handleAddItem(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -39,6 +55,11 @@ export default function ItemsClient({ initialItems, stores }: ItemsClientProps) 
     setError('')
 
     const formData = new FormData(e.currentTarget)
+    // If a non-admin is assigned to a store, force that store_id secretly
+    if (userRole !== 'ADMIN' && assignedStore) {
+      formData.set('store_id', assignedStore.id)
+    }
+
     const result = await addItem(formData)
 
     if (result.error) {
@@ -63,8 +84,6 @@ export default function ItemsClient({ initialItems, stores }: ItemsClientProps) 
 
   return (
     <div className="space-y-6">
-      
-      {/* Delete Confirmation Modal */}
       <ConfirmModal 
         isOpen={isDeleteModalOpen}
         title="Delete Item"
@@ -78,23 +97,52 @@ export default function ItemsClient({ initialItems, stores }: ItemsClientProps) 
       />
 
       {/* Header & Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-        <div className="relative flex-1 max-w-md w-full">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
+        
+        {/* Search Bar */}
+        <div className="relative flex-1 w-full max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
           <input 
             type="text" 
-            placeholder="Search items by code, name, or branch..." 
+            placeholder="Search items by code, name..." 
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none"
+            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-sm"
           />
         </div>
-        <button 
-          onClick={() => setIsModalOpen(true)}
-          className="w-full sm:w-auto bg-brand hover:bg-brand-hover text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center justify-center"
-        >
-          <Plus className="h-5 w-5 mr-2" /> Add New Item
-        </button>
+
+        <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+          {/* Admin Branch Filter */}
+          {userRole === 'ADMIN' && (
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <Building2 className="h-4 w-4 text-brand shrink-0" />
+              <select 
+                value={selectedStoreFilter}
+                onChange={(e) => setSelectedStoreFilter(e.target.value)}
+                className="w-full sm:w-auto rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:border-brand"
+              >
+                <option value="all">All Branches</option>
+                {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+          )}
+
+          {/* Non-Admin Branch Badge */}
+          {userRole !== 'ADMIN' && assignedStore && (
+            <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-2 rounded-lg border border-brand/20 text-sm font-bold w-full sm:w-auto justify-center">
+              <MapPin className="w-4 h-4 shrink-0" />
+              <span>{assignedStore.name}</span>
+            </div>
+          )}
+
+          {/* Add Item Button */}
+          <button 
+            onClick={() => setIsModalOpen(true)}
+            className="w-full sm:w-auto bg-brand hover:bg-brand-hover text-white px-5 py-2 rounded-lg font-bold transition-colors shadow-sm flex items-center justify-center shrink-0"
+          >
+            <Plus className="h-5 w-5 mr-1.5" /> Add New Item
+          </button>
+        </div>
       </div>
 
       {/* Data Table */}
@@ -184,27 +232,32 @@ export default function ItemsClient({ initialItems, stores }: ItemsClientProps) 
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Item Name *</label>
-                  <input required name="name" type="text" placeholder="e.g. KELER" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="name" type="text" placeholder="e.g. Samsung Galaxy" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 
-                {/* BRANCH SELECTION */}
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Assign to Branch / Store *</label>
-                  <select required name="store_id" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none bg-white">
-                    <option value="">-- Select Store Branch --</option>
-                    {stores.map(store => (
-                      <option key={store.id} value={store.id}>{store.name} ({store.location})</option>
-                    ))}
-                  </select>
-                </div>
+                {/* BRANCH SELECTION (Hidden and forced if user is not ADMIN and has assigned store) */}
+                {userRole === 'ADMIN' ? (
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Assign to Branch / Store *</label>
+                    <select required name="store_id" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none bg-white">
+                      <option value="">-- Select Store Branch --</option>
+                      {stores.map(store => <option key={store.id} value={store.id}>{store.name} ({store.location})</option>)}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="md:col-span-2 bg-gray-50 p-3 rounded-lg border border-gray-200 flex items-center">
+                    <MapPin className="w-4 h-4 text-brand mr-2" />
+                    <span className="text-sm font-bold text-gray-700">Item will be added to: {assignedStore?.name}</span>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Type/Category</label>
-                  <input required name="type" type="text" placeholder="e.g. GROCERY" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="type" type="text" placeholder="e.g. Electronics" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Unit</label>
-                  <input required name="unit" type="text" placeholder="e.g. Pcs, Kg, Box" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="unit" type="text" placeholder="e.g. Pcs, Kg" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price (ETB)</label>
@@ -221,12 +274,8 @@ export default function ItemsClient({ initialItems, stores }: ItemsClientProps) 
               </div>
 
               <div className="mt-8 flex justify-end gap-3 pt-4 border-t border-gray-100">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors font-medium">
-                  Cancel
-                </button>
-                <button type="submit" disabled={isSubmitting} className="px-5 py-2 bg-brand hover:bg-brand-hover text-white rounded-lg transition-colors disabled:opacity-70 flex items-center font-medium">
-                  {isSubmitting ? 'Saving...' : 'Save Item'}
-                </button>
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors font-medium">Cancel</button>
+                <button type="submit" disabled={isSubmitting} className="px-5 py-2 bg-brand hover:bg-brand-hover text-white rounded-lg font-bold shadow-sm">{isSubmitting ? 'Saving...' : 'Save Item'}</button>
               </div>
             </form>
           </div>

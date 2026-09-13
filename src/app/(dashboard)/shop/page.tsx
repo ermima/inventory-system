@@ -9,11 +9,9 @@ export const revalidate = 0
 export default async function ShopPage() {
   const supabase = await createClient()
 
-  // 1. Authenticate User
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // 2. Fetch User Profile, Role, and Assigned Branch
   const { data: roleData } = await supabase
     .from('user_roles')
     .select('role, store_id, stores(id, name, location)')
@@ -24,18 +22,12 @@ export default async function ShopPage() {
   const userStoreId = roleData?.store_id
   const assignedStore = roleData?.stores as unknown as StoreLocation | null
 
-  // 3. Prepare Items Query (Strict branch isolation for non-admins)
-  let itemsQuery = supabase
-    .from('items')
-    .select('*, stores(name)')
-    .order('name', { ascending: true })
-
-  // If user is SELLS or MANAGER with an assigned branch, lock items to their branch!
+  // Ensure query respects Branch assignment for non-admins
+  let itemsQuery = supabase.from('items').select('*, stores(name)').order('name', { ascending: true })
   if (userRole !== 'ADMIN' && userStoreId) {
     itemsQuery = itemsQuery.eq('store_id', userStoreId)
   }
 
-  // 4. Fetch Inventory, Customers, Banks, and All Stores in parallel
   const [
     { data: items },
     { data: customers },

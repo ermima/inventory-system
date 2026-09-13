@@ -16,10 +16,11 @@ export async function processCheckoutAction(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
+  // We now map the custom overridden price, NOT the default item.product.price
   const formattedItems = cartItems.map(item => ({
     item_id: item.product.id,
     quantity: item.quantity,
-    price: item.product.price
+    price: item.customPrice 
   }))
 
   const paymentStatus = paymentMethod === 'CREDIT' ? 'UNPAID' : 'PAID'
