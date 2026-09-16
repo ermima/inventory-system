@@ -16,10 +16,10 @@ export async function processCheckoutAction(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  // We now map the custom overridden price, NOT the default item.product.price
+  // Guarantee that quantity is treated as a numeric Float/Decimal
   const formattedItems = cartItems.map(item => ({
     item_id: item.product.id,
-    quantity: item.quantity,
+    quantity: Number(item.quantity) || 0, // Fallback to 0 if something went wrong
     price: item.customPrice 
   }))
 
@@ -53,6 +53,7 @@ export async function quickAddCustomerAction(formData: FormData) {
   }
   const { data, error } = await supabase.from('customers').insert([newCustomer]).select().single()
   if (error) return { error: error.message }
+  
   revalidatePath('/shop')
   revalidatePath('/customers')
   return { success: true, customer: data }

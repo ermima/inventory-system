@@ -14,7 +14,7 @@ import { useRouter } from 'next/navigation'
 
 interface CartItem {
   product: InventoryItem
-  quantity: number
+  quantity: number | string // Allow string to support typing decimals like "1." 
   customPrice: number
 }
 
@@ -79,28 +79,65 @@ export default function ShopClient({
     (c.phone && c.phone.includes(customerSearch))
   )
 
-  const totalAmount = cart.reduce((sum, item) => sum + (item.customPrice * item.quantity), 0)
-  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
+  // Process numbers correctly for Cart calculations
+  const totalAmount = cart.reduce((sum, item) => sum + (item.customPrice * (Number(item.quantity) || 0)), 0)
+  const totalCartCount = cart.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
+  
+  // Format total count to look clean (e.g. 2 instead of 2.00, but 1.5 stays 1.5)
+  const displayCartCount = Number.isInteger(totalCartCount) ? totalCartCount : totalCartCount.toFixed(2)
 
   const addToCart = (product: InventoryItem) => {
     setCart(prev => {
       const existing = prev.find(item => item.product.id === product.id)
       if (existing) {
-        if (existing.quantity >= product.stock_quantity) return prev
-        return prev.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
+        const currentQty = Number(existing.quantity) || 0
+        if (currentQty >= product.stock_quantity) return prev
+        return prev.map(item => item.product.id === product.id ? { ...item, quantity: currentQty + 1 } : item)
       }
       return [...prev, { product, quantity: 1, customPrice: product.price }]
     })
   }
 
+  // Handle manual typing of decimals (e.g. 1.5)
+  const setExactQuantity = (id: string, val: string) => {
+    setCart(prev => prev.map(item => {
+      if (item.product.id === id) {
+        if (val === '') return { ...item, quantity: '' } // Allow clearing the input temporarily
+        
+        const numVal = parseFloat(val)
+        if (numVal > item.product.stock_quantity) {
+          // Cap at max stock
+          return { ...item, quantity: item.product.stock_quantity }
+        }
+        return { ...item, quantity: val } // Keep string to allow typing decimal point like "1."
+      }
+      return item
+    }))
+  }
+
+  // Handle + / - buttons with float rounding protection
   const updateQuantity = (id: string, delta: number) => {
     setCart(prev => prev.map(item => {
       if (item.product.id === id) {
-        const newQty = item.quantity + delta
+        const currentQty = Number(item.quantity) || 0
+        let newQty = currentQty + delta
+        
+        // Prevent floating point weirdness (e.g. 1.1 - 1 = 0.10000000000009)
+        newQty = parseFloat(newQty.toFixed(3))
+
         if (newQty > 0 && newQty <= item.product.stock_quantity) return { ...item, quantity: newQty }
       }
       return item
     }))
+  }
+
+  // If input is empty on blur, reset to 1 or remove
+  const handleQuantityBlur = (id: string, currentQty: number | string) => {
+    const qty = Number(currentQty)
+    if (isNaN(qty) || qty <= 0) {
+      // Auto-remove item if they left the quantity at 0 or empty
+      setCart(prev => prev.filter(i => i.product.id !== id))
+    }
   }
 
   const updateCustomPrice = (id: string, newPrice: string) => {
@@ -118,6 +155,10 @@ export default function ShopClient({
     if (paymentMethod === 'TRANSFER' && !selectedBank) {
       setValidationAlert({ isOpen: true, message: "Please select a registered Bank Account or Telebirr." })
       return
+    }
+    if (cart.some(item => (Number(item.quantity) || 0) <= 0)) {
+       setValidationAlert({ isOpen: true, message: "Please ensure all cart items have a valid quantity." })
+       return
     }
     setIsConfirmOpen(true)
   }
@@ -321,7 +362,7 @@ export default function ShopClient({
               <ShoppingCart className="mr-2 h-4 w-4 text-brand" /> Current Sale Cart
             </h2>
             <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">
-              {cart.length} items ({totalCartCount} qty)
+              {cart.length} items ({displayCartCount} qty)
             </span>
           </div>
 
@@ -352,15 +393,28 @@ export default function ShopClient({
                     </div>
                     
                     <div className="flex justify-between items-center mt-1">
-                      <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
+                      
+                      {/* MANUAL DECIMAL INPUT FIELD */}
+                      <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent">
                         <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
-                        <span className="w-8 text-center text-xs font-bold">{item.quantity}</span>
+                        
+                        <input 
+                           type="number"
+                           step="any"
+                           min="0"
+                           max={item.product.stock_quantity}
+                           value={item.quantity}
+                           onChange={(e) => setExactQuantity(item.product.id, e.target.value)}
+                           onBlur={() => handleQuantityBlur(item.product.id, item.quantity)}
+                           className="w-12 text-center text-xs font-bold outline-none bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+
                         <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
                       </div>
                       
                       <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-gray-500 border-r border-gray-200 pr-3">
-                          Sub: {formatETB(item.customPrice * item.quantity)}
+                          Sub: {formatETB(item.customPrice * (Number(item.quantity) || 0))}
                         </span>
                         <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
                           <Trash2 className="h-4 w-4" />

@@ -106,7 +106,7 @@ export default function BankClient({ initialAccounts }: { initialAccounts: BankA
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Account Name *</label>
-                <input required name="account_name" placeholder="e.g. InventoryPro PLC" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand" />
+                <input required name="account_name" placeholder="e.g. GARDA PLC" className="w-full p-2.5 border border-gray-300 rounded-lg outline-none focus:ring-brand focus:border-brand" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Account Number *</label>
