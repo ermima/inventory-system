@@ -14,7 +14,7 @@ import { useRouter } from 'next/navigation'
 
 interface CartItem {
   product: InventoryItem
-  quantity: number | string // Allow string to support typing decimals like "1." 
+  quantity: number | string
   customPrice: number
 }
 
@@ -79,11 +79,8 @@ export default function ShopClient({
     (c.phone && c.phone.includes(customerSearch))
   )
 
-  // Process numbers correctly for Cart calculations
   const totalAmount = cart.reduce((sum, item) => sum + (item.customPrice * (Number(item.quantity) || 0)), 0)
   const totalCartCount = cart.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
-  
-  // Format total count to look clean (e.g. 2 instead of 2.00, but 1.5 stays 1.5)
   const displayCartCount = Number.isInteger(totalCartCount) ? totalCartCount : totalCartCount.toFixed(2)
 
   const addToCart = (product: InventoryItem) => {
@@ -98,44 +95,35 @@ export default function ShopClient({
     })
   }
 
-  // Handle manual typing of decimals (e.g. 1.5)
   const setExactQuantity = (id: string, val: string) => {
     setCart(prev => prev.map(item => {
       if (item.product.id === id) {
-        if (val === '') return { ...item, quantity: '' } // Allow clearing the input temporarily
-        
+        if (val === '') return { ...item, quantity: '' } 
         const numVal = parseFloat(val)
         if (numVal > item.product.stock_quantity) {
-          // Cap at max stock
           return { ...item, quantity: item.product.stock_quantity }
         }
-        return { ...item, quantity: val } // Keep string to allow typing decimal point like "1."
+        return { ...item, quantity: val }
       }
       return item
     }))
   }
 
-  // Handle + / - buttons with float rounding protection
   const updateQuantity = (id: string, delta: number) => {
     setCart(prev => prev.map(item => {
       if (item.product.id === id) {
         const currentQty = Number(item.quantity) || 0
         let newQty = currentQty + delta
-        
-        // Prevent floating point weirdness (e.g. 1.1 - 1 = 0.10000000000009)
         newQty = parseFloat(newQty.toFixed(3))
-
         if (newQty > 0 && newQty <= item.product.stock_quantity) return { ...item, quantity: newQty }
       }
       return item
     }))
   }
 
-  // If input is empty on blur, reset to 1 or remove
   const handleQuantityBlur = (id: string, currentQty: number | string) => {
     const qty = Number(currentQty)
     if (isNaN(qty) || qty <= 0) {
-      // Auto-remove item if they left the quantity at 0 or empty
       setCart(prev => prev.filter(i => i.product.id !== id))
     }
   }
@@ -279,12 +267,14 @@ export default function ShopClient({
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-8.5rem)]">
+      {/* MAIN LAYOUT: VERTICAL SPLIT (PRODUCTS TOP, CART BOTTOM) */}
+      <div className="flex flex-col gap-4 h-[calc(100vh-6rem)] lg:h-[calc(100vh-8.5rem)]">
         
-        {/* LEFT SIDE: PRODUCTS GRID */}
-        <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-h-[450px] lg:min-h-0">
-          <div className="p-3 sm:p-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-            <div className="relative flex-1">
+        {/* TOP SECTION: PRODUCTS GRID */}
+        <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-h-[300px]">
+          {/* Header & Search */}
+          <div className="p-3 sm:p-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between shrink-0">
+            <div className="relative flex-1 max-w-lg">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input 
                 type="text" 
@@ -294,35 +284,38 @@ export default function ShopClient({
                 className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-xs sm:text-sm bg-white shadow-sm"
               />
             </div>
-            {userRole === 'ADMIN' && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Building2 className="h-4 w-4 text-brand shrink-0" />
-                <select 
-                  value={adminSelectedStore}
-                  onChange={(e) => setAdminSelectedStore(e.target.value)}
-                  className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto shadow-sm"
-                >
-                  <option value="all">All Branches</option>
-                  {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-            )}
-            {userRole !== 'ADMIN' && assignedStore && (
-              <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-1.5 rounded-lg border border-brand/20 text-xs font-bold w-max">
-                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span>{assignedStore.name}</span>
-              </div>
-            )}
+            <div className="flex items-center gap-3">
+              {userRole === 'ADMIN' && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Building2 className="h-4 w-4 text-brand shrink-0" />
+                  <select 
+                    value={adminSelectedStore}
+                    onChange={(e) => setAdminSelectedStore(e.target.value)}
+                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-bold text-gray-800 outline-none focus:border-brand w-full sm:w-auto shadow-sm"
+                  >
+                    <option value="all">All Branches</option>
+                    {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+              )}
+              {userRole !== 'ADMIN' && assignedStore && (
+                <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-1.5 rounded-lg border border-brand/20 text-xs font-bold w-max">
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span>{assignedStore.name}</span>
+                </div>
+              )}
+            </div>
           </div>
           
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-gray-50/30">
+          {/* Products List (Scrollable with Hidden Scrollbar) */}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-gray-50/30 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
             {availableItems.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-gray-400 py-16 text-center">
                 <PackageX className="w-12 h-12 text-gray-300 mb-2" />
                 <p className="font-bold text-gray-700 text-sm sm:text-base">No items available in stock</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
                 {availableItems.map(item => (
                   <div 
                     key={item.id} 
@@ -355,79 +348,83 @@ export default function ShopClient({
           </div>
         </div>
 
-        {/* RIGHT SIDE: CART */}
-        <div className="w-full lg:w-[420px] flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden shrink-0">
-          <div className="p-4 border-b border-gray-200 bg-gray-900 text-white flex justify-between items-center">
-            <h2 className="font-bold flex items-center text-sm">
-              <ShoppingCart className="mr-2 h-4 w-4 text-brand" /> Current Sale Cart
-            </h2>
-            <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">
-              {cart.length} items ({displayCartCount} qty)
-            </span>
-          </div>
+        {/* BOTTOM SECTION: CART & CHECKOUT (Fixed at bottom) */}
+        <div className="w-full flex flex-col lg:flex-row bg-white rounded-xl border border-gray-200 shadow-[0_-4px_10px_-4px_rgba(0,0,0,0.05)] overflow-hidden shrink-0 z-10 lg:h-[280px]">
+          
+          {/* Left Side: Cart Items List */}
+          <div className="flex-1 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-200 bg-gray-50/40">
+            <div className="p-3 border-b border-gray-200 bg-gray-900 text-white flex justify-between items-center shrink-0">
+              <h2 className="font-bold flex items-center text-sm">
+                <ShoppingCart className="mr-2 h-4 w-4 text-brand" /> Current Sale Cart
+              </h2>
+              <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">
+                {cart.length} items ({displayCartCount} qty)
+              </span>
+            </div>
 
-          <div className="flex-1 overflow-y-auto bg-gray-50/40 min-h-[150px] max-h-[30vh] lg:max-h-none">
-            {cart.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center min-h-[150px]">
-                <ShoppingCart className="h-10 w-10 mb-2 opacity-20" />
-                <p className="text-xs sm:text-sm">Cart is empty. Tap items to add them.</p>
-              </div>
-            ) : (
-              <ul className="divide-y divide-gray-100">
-                {cart.map(item => (
-                  <li key={item.product.id} className="p-3 bg-white flex flex-col gap-2.5">
-                    <div className="flex justify-between items-start">
-                      <span className="font-bold text-gray-900 line-clamp-1 mr-2 text-sm">{item.product.name}</span>
-                      <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-md px-1.5 focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent">
-                        <Edit3 className="w-3 h-3 text-gray-400" />
-                        <input 
-                          type="number" 
-                          min="0"
-                          step="0.01"
-                          value={item.customPrice === 0 ? '' : item.customPrice}
-                          onChange={(e) => updateCustomPrice(item.product.id, e.target.value)}
-                          className="w-16 text-right font-extrabold text-brand bg-transparent outline-none text-sm py-1"
-                        />
-                        <span className="text-[10px] font-bold text-gray-500">ETB</span>
+            {/* Cart Items Area (Scrollable with Hidden Scrollbar) */}
+            <div className="flex-1 overflow-y-auto p-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none'] min-h-[150px] max-h-[40vh] lg:max-h-none">
+              {cart.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-gray-400 p-4 text-center">
+                  <ShoppingCart className="h-8 w-8 mb-2 opacity-20" />
+                  <p className="text-xs sm:text-sm">Cart is empty. Tap items to add them.</p>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {cart.map(item => (
+                    <li key={item.product.id} className="p-3 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-3 border border-gray-100 rounded-xl shadow-sm">
+                      <div className="flex-1 flex justify-between lg:justify-start items-center gap-3">
+                        <span className="font-bold text-gray-900 line-clamp-1 text-sm">{item.product.name}</span>
+                        <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-md px-1.5 focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent shrink-0">
+                          <Edit3 className="w-3 h-3 text-gray-400" />
+                          <input 
+                            type="number" 
+                            min="0"
+                            step="0.01"
+                            value={item.customPrice === 0 ? '' : item.customPrice}
+                            onChange={(e) => updateCustomPrice(item.product.id, e.target.value)}
+                            className="w-16 text-right font-extrabold text-brand bg-transparent outline-none text-sm py-1"
+                          />
+                          <span className="text-[10px] font-bold text-gray-500">ETB</span>
+                        </div>
                       </div>
-                    </div>
-                    
-                    <div className="flex justify-between items-center mt-1">
                       
-                      {/* MANUAL DECIMAL INPUT FIELD */}
-                      <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent">
-                        <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
+                      <div className="flex items-center justify-between lg:justify-end gap-4 w-full lg:w-auto">
+                        {/* MANUAL DECIMAL INPUT FIELD */}
+                        <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm focus-within:ring-2 focus-within:ring-brand focus-within:border-transparent shrink-0">
+                          <button onClick={() => updateQuantity(item.product.id, -1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Minus className="h-3.5 w-3.5" /></button>
+                          <input 
+                             type="number"
+                             step="any"
+                             min="0"
+                             max={item.product.stock_quantity}
+                             value={item.quantity}
+                             onChange={(e) => setExactQuantity(item.product.id, e.target.value)}
+                             onBlur={() => handleQuantityBlur(item.product.id, item.quantity)}
+                             className="w-14 text-center text-xs font-bold outline-none bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
+                        </div>
                         
-                        <input 
-                           type="number"
-                           step="any"
-                           min="0"
-                           max={item.product.stock_quantity}
-                           value={item.quantity}
-                           onChange={(e) => setExactQuantity(item.product.id, e.target.value)}
-                           onBlur={() => handleQuantityBlur(item.product.id, item.quantity)}
-                           className="w-12 text-center text-xs font-bold outline-none bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-
-                        <button onClick={() => updateQuantity(item.product.id, 1)} className="p-1.5 hover:bg-gray-100 text-gray-600"><Plus className="h-3.5 w-3.5" /></button>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-xs font-bold text-gray-500 border-r border-gray-200 pr-3">
+                            Sub: {formatETB(item.customPrice * (Number(item.quantity) || 0))}
+                          </span>
+                          <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
-                      
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-bold text-gray-500 border-r border-gray-200 pr-3">
-                          Sub: {formatETB(item.customPrice * (Number(item.quantity) || 0))}
-                        </span>
-                        <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded-lg transition-colors">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
-          <div className="p-4 border-t border-gray-200 bg-white space-y-3.5 shadow-sm">
+          {/* Right Side: Checkout Form & Actions */}
+          <div className="w-full lg:w-[360px] xl:w-[400px] p-4 bg-white space-y-3.5 shrink-0 flex flex-col justify-end">
+            
             {/* Customer Dropdown */}
             <div className="relative" ref={dropdownRef}>
               <label className="text-[11px] font-bold text-gray-500 uppercase flex items-center justify-between mb-1">
@@ -456,7 +453,7 @@ export default function ShopClient({
               </div>
 
               {isDropdownOpen && (
-                <div className="absolute z-20 bottom-full mb-1 w-full bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                <div className="absolute z-30 bottom-full mb-1 w-full bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-y-auto">
                   {filteredCustomers.length === 0 ? (
                     <div className="p-3 text-xs text-gray-500 text-center">No customers found.</div>
                   ) : (
@@ -509,36 +506,39 @@ export default function ShopClient({
               </button>
             </div>
 
-            {paymentMethod === 'TRANSFER' && (
-              <div className="animate-in fade-in slide-in-from-top-1">
-                <select 
-                  value={selectedBank} 
-                  onChange={e => setSelectedBank(e.target.value)}
-                  className="w-full p-2 bg-brand-light/30 border border-brand/40 rounded-lg text-xs font-semibold focus:ring-brand outline-none"
-                >
-                  <option value="">-- Select Bank Account or Telebirr --</option>
-                  {bankAccounts.map(b => (
-                    <option key={b.id} value={b.id}>{b.bank_name} ({b.account_number})</option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Conditional Payment Inputs */}
+            <div className="min-h-[40px]">
+              {paymentMethod === 'TRANSFER' && (
+                <div className="animate-in fade-in slide-in-from-top-1">
+                  <select 
+                    value={selectedBank} 
+                    onChange={e => setSelectedBank(e.target.value)}
+                    className="w-full p-2 bg-brand-light/30 border border-brand/40 rounded-lg text-xs font-semibold focus:ring-brand outline-none"
+                  >
+                    <option value="">-- Select Bank or Telebirr --</option>
+                    {bankAccounts.map(b => (
+                      <option key={b.id} value={b.id}>{b.bank_name} ({b.account_number})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {paymentMethod === 'CREDIT' && (
+                <div className="animate-in fade-in slide-in-from-top-1 bg-red-50 p-2 rounded-lg border border-red-100 flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-red-800 flex items-center shrink-0">
+                    <Calendar className="w-3.5 h-3.5 mr-1.5" /> Due Date:
+                  </label>
+                  <input 
+                    type="date" 
+                    value={dueDate}
+                    onChange={e => setDueDate(e.target.value)}
+                    className="w-full p-1.5 bg-white border border-red-200 rounded-md text-xs font-semibold focus:ring-red-500 outline-none"
+                  />
+                </div>
+              )}
+            </div>
 
-            {paymentMethod === 'CREDIT' && (
-              <div className="animate-in fade-in slide-in-from-top-1 bg-red-50 p-2.5 rounded-lg border border-red-100 flex items-center justify-between gap-2">
-                <label className="text-xs font-bold text-red-800 flex items-center shrink-0">
-                  <Calendar className="w-3.5 h-3.5 mr-1.5" /> Due Date:
-                </label>
-                <input 
-                  type="date" 
-                  value={dueDate}
-                  onChange={e => setDueDate(e.target.value)}
-                  className="w-full p-1.5 bg-white border border-red-200 rounded-md text-xs font-semibold focus:ring-red-500 outline-none"
-                />
-              </div>
-            )}
-
-            <div className="flex justify-between items-center text-sm sm:text-base font-extrabold text-gray-900 pt-2 border-t border-gray-100">
+            {/* Total and Checkout */}
+            <div className="flex justify-between items-center text-sm sm:text-base font-extrabold text-gray-900 pt-2 border-t border-gray-100 mt-auto">
               <span>Total:</span>
               <span className="text-brand text-base sm:text-lg">{formatETB(totalAmount)}</span>
             </div>
@@ -546,10 +546,11 @@ export default function ShopClient({
             <button 
               onClick={handleInitiateCheckout}
               disabled={cart.length === 0}
-              className="w-full py-3 bg-brand hover:bg-brand-hover disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-extrabold rounded-lg shadow-sm transition-all active:scale-95 text-sm sm:text-base flex items-center justify-center"
+              className="w-full py-3 bg-brand hover:bg-brand-hover disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-extrabold rounded-lg shadow-sm transition-all active:scale-95 text-sm sm:text-base flex items-center justify-center shrink-0"
             >
               Complete Sale
             </button>
+
           </div>
         </div>
       </div>

@@ -14,8 +14,8 @@ export async function addItem(formData: FormData) {
     unit: formData.get('unit') as string,
     cost_price: parseFloat(formData.get('cost_price') as string),
     price: parseFloat(formData.get('price') as string),
-    stock_quantity: parseInt(formData.get('stock_quantity') as string, 10),
-    store_id: formData.get('store_id') as string, // Grab the store_id from the form
+    stock_quantity: parseFloat(formData.get('stock_quantity') as string), // CHANGED TO parseFloat
+    store_id: formData.get('store_id') as string,
   }
 
   const { error } = await supabase.from('items').insert([newItem])

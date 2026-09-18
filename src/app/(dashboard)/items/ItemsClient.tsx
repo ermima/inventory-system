@@ -194,7 +194,7 @@ export default function ItemsClient({ initialItems, stores, assignedStore, userR
                     </td>
                     <td className="px-6 py-4">
                       <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${item.stock_quantity < 10 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                        {formatNumber(item.stock_quantity)} in stock
+                        {Number.isInteger(item.stock_quantity) ? item.stock_quantity : item.stock_quantity.toFixed(2)} in stock
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right space-x-3">
@@ -261,15 +261,15 @@ export default function ItemsClient({ initialItems, stores, assignedStore, userR
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price (ETB)</label>
-                  <input required name="cost_price" type="number" step="0.01" min="0" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="cost_price" type="number" step="any" min="0" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price (ETB)</label>
-                  <input required name="price" type="number" step="0.01" min="0" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="price" type="number" step="any" min="0" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Initial Stock Quantity</label>
-                  <input required name="stock_quantity" type="number" min="0" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
+                  <input required name="stock_quantity" type="number" step="any" min="0" className="w-full p-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none" />
                 </div>
               </div>
 
