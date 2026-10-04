@@ -32,29 +32,29 @@ export default async function ShopPage() {
     { data: items },
     { data: customers },
     { data: bankAccounts },
-    { data: allStores }
+    { data: allStores },
   ] = await Promise.all([
     itemsQuery,
     supabase.from('customers').select('*').order('name', { ascending: true }),
     supabase.from('bank_accounts').select('*').order('bank_name', { ascending: true }),
-    supabase.from('stores').select('*').eq('is_active', true).order('name', { ascending: true })
+    supabase.from('stores').select('*').eq('is_active', true).order('name', { ascending: true }),
   ])
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Point of Sale (POS)</h1>
-          <p className="text-sm text-gray-500">
+    <div className="space-y-3 sm:space-y-4">
+      <header className="flex flex-col gap-0.5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Point of Sale</h1>
+          <p className="truncate text-xs text-gray-500 sm:text-sm">
             {assignedStore && userRole !== 'ADMIN'
               ? `Selling from: ${assignedStore.name} (${assignedStore.location})`
-              : 'Select items, assign customer, and complete checkout.'}
+              : 'Select items, assign a customer, and complete checkout.'}
           </p>
         </div>
-      </div>
+      </header>
 
-      <ShopClient 
-        inventory={(items as InventoryItem[]) || []} 
+      <ShopClient
+        inventory={(items as InventoryItem[]) || []}
         customers={(customers as Customer[]) || []}
         bankAccounts={(bankAccounts as BankAccount[]) || []}
         stores={(allStores as StoreLocation[]) || []}

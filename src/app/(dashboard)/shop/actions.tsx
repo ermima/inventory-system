@@ -10,7 +10,12 @@ export async function processCheckoutAction(
   paymentMethod: string,
   bankAccountId: string | null,
   customerId: string,
-  dueDate: string | null
+  dueDate: string | null,
+  paymentDetails: {
+    cashAmount: number;
+    transferAmount: number;
+    creditAmount: number;
+  }
 ) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -19,13 +24,14 @@ export async function processCheckoutAction(
   // Guarantee that quantity is safely mapped to a Float/Decimal for processing
   const formattedItems = cartItems.map(item => ({
     item_id: item.product.id,
-    quantity: parseFloat(Number(item.quantity).toFixed(3)) || 0, // Fallback to 0 if something went wrong
+    quantity: parseFloat(Number(item.quantity).toFixed(3)) || 0,
     price: item.customPrice 
   }))
 
-  const paymentStatus = paymentMethod === 'CREDIT' ? 'UNPAID' : 'PAID'
+  // If any portion is credit, mark it as UNPAID so it shows up in creditor tracking
+  const paymentStatus = (paymentMethod === 'CREDIT' || paymentMethod === 'PARTIAL_CREDIT') ? 'UNPAID' : 'PAID'
 
-  const { data, error } = await supabase.rpc('process_checkout', {
+  const { data, error } = await supabase.rpc('process_checkout_v2', {
     sale_user_id: user.id,
     sale_total: totalAmount,
     cart_items: formattedItems,
@@ -33,7 +39,10 @@ export async function processCheckoutAction(
     p_bank_account_id: bankAccountId || null,
     p_customer_id: customerId,
     p_payment_status: paymentStatus,
-    p_due_date: dueDate || null
+    p_due_date: dueDate || null,
+    p_cash_amount: paymentDetails.cashAmount,
+    p_transfer_amount: paymentDetails.transferAmount,
+    p_credit_amount: paymentDetails.creditAmount
   })
 
   if (error) return { error: error.message }

@@ -19,6 +19,10 @@ export default async function SoldItemsPage() {
       total_amount,
       payment_method,
       payment_status,
+      due_date,
+      cash_amount,
+      transfer_amount,
+      credit_amount,
       created_at,
       customers ( id, name, phone ),
       sold_items (
@@ -37,8 +41,8 @@ export default async function SoldItemsPage() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
       <div>
-        <h1 className="text-2xl font-black text-gray-900">Sales Ledger & Receipts</h1>
-        <p className="text-sm text-gray-500 mt-1">View transaction history, customer orders, and receipt details.</p>
+        <h1 className="text-xl sm:text-2xl font-black text-gray-900">Sales Ledger & Receipts</h1>
+        <p className="text-sm text-gray-500 mt-1">View transaction history, payments received, credit owed, and receipt details.</p>
       </div>
 
       <SoldItemsClient initialData={sales || []} />
