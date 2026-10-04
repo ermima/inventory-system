@@ -16,10 +16,10 @@ export async function processCheckoutAction(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  // Guarantee that quantity is treated as a numeric Float/Decimal
+  // Guarantee that quantity is safely mapped to a Float/Decimal for processing
   const formattedItems = cartItems.map(item => ({
     item_id: item.product.id,
-    quantity: Number(item.quantity) || 0, // Fallback to 0 if something went wrong
+    quantity: parseFloat(Number(item.quantity).toFixed(3)) || 0, // Fallback to 0 if something went wrong
     price: item.customPrice 
   }))
 
