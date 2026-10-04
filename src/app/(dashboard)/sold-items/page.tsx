@@ -2,7 +2,6 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import SoldItemsClient from './SoldItemsClient'
-import { SoldItemRecord } from '@/types/database'
 
 export const revalidate = 0 // Ensure this page always fetches fresh data
 
@@ -12,32 +11,37 @@ export default async function SoldItemsPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // Fetch sold items, joining with items table (for name/code) and sales table (for date)
-  const { data: soldItems, error } = await supabase
-    .from('sold_items')
+  // Fetch from 'sales' directly, joining customers and sold_items
+  const { data: sales, error } = await supabase
+    .from('sales')
     .select(`
       id,
-      sale_id,
-      quantity,
-      price_at_time,
+      total_amount,
+      payment_method,
+      payment_status,
       created_at,
-      items ( name, code ),
-      sales ( created_at )
+      customers ( id, name, phone ),
+      sold_items (
+        id,
+        quantity,
+        price_at_time,
+        items ( id, name, code )
+      )
     `)
     .order('created_at', { ascending: false })
 
   if (error) {
-    console.error('Error fetching sold items:', error)
+    console.error('Error fetching sales ledger:', error)
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-7xl mx-auto pb-10">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Sold Items Ledger</h1>
-        <p className="text-sm text-gray-500 mt-1">View a complete history of all items sold.</p>
+        <h1 className="text-2xl font-black text-gray-900">Sales Ledger & Receipts</h1>
+        <p className="text-sm text-gray-500 mt-1">View transaction history, customer orders, and receipt details.</p>
       </div>
 
-      <SoldItemsClient initialData={(soldItems as unknown as SoldItemRecord[]) || []} />
+      <SoldItemsClient initialData={sales || []} />
     </div>
   )
 }
