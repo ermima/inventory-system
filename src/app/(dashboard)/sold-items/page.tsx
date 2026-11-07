@@ -11,6 +11,15 @@ export default async function SoldItemsPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  // Only used to show/hide the "Clear Sales" button.
+  // The real ADMIN check is enforced again on the server and in the database.
+  const { data: roleData } = await supabase
+    .from('user_roles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+  const isAdmin = roleData?.role === 'ADMIN'
+
   // Fetch from 'sales' directly, joining customers and sold_items
   const { data: sales, error } = await supabase
     .from('sales')
@@ -45,7 +54,7 @@ export default async function SoldItemsPage() {
         <p className="text-sm text-gray-500 mt-1">View transaction history, payments received, credit owed, and receipt details.</p>
       </div>
 
-      <SoldItemsClient initialData={sales || []} />
+      <SoldItemsClient initialData={sales || []} isAdmin={isAdmin} />
     </div>
   )
 }

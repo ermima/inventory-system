@@ -6,14 +6,15 @@ import { formatETB, formatDate, formatNumber } from '@/utils/formatters'
 import {
   Search, FileSpreadsheet, Receipt, User, Calendar,
   CreditCard, Banknote, X, Printer, ChevronRight, Package, Users, TrendingUp,
-  Layers, Edit3, Trash2, Check, Wallet, HandCoins, PieChart, ArrowRightLeft,
+  Layers, Edit3, Trash2, Check, Wallet, HandCoins, PieChart, ArrowRightLeft, Eraser,
 } from 'lucide-react'
 import { deleteSaleAction, updateSaleAction } from './actions'
+import ClearSalesModal from './ClearSalesModal'
 import { amountsForMethod, getSaleBreakdown, summarizeSales } from './paymentUtils'
 import ConfirmModal from '@/components/ConfirmModal'
 import { useRouter } from 'next/navigation'
 
-interface SaleRecord {
+export interface SaleRecord {
   id: string
   total_amount: number
   payment_method: string
@@ -88,7 +89,13 @@ function KpiCard({
   )
 }
 
-export default function SoldItemsClient({ initialData }: { initialData: any[] }) {
+export default function SoldItemsClient({
+  initialData,
+  isAdmin = false,
+}: {
+  initialData: any[]
+  isAdmin?: boolean
+}) {
   const router = useRouter()
 
   // Local copy so edits/deletes show instantly, then re-sync when the server sends fresh data
@@ -109,6 +116,9 @@ export default function SoldItemsClient({ initialData }: { initialData: any[] })
   const [isDeleting, setIsDeleting] = useState(false)
 
   const [actionMessage, setActionMessage] = useState('')
+
+  // Admin-only bulk clear
+  const [isClearOpen, setIsClearOpen] = useState(false)
 
   // Group Sales by Customer (with paid / credit totals)
   const groupedCustomers = useMemo(() => {
@@ -219,6 +229,23 @@ export default function SoldItemsClient({ initialData }: { initialData: any[] })
       setTimeout(() => setActionMessage(''), 3000)
       router.refresh()
     }
+  }
+
+  const handleCleared = (removedIds: string[] | null, deleted: number, restored: number) => {
+    if (removedIds === null) {
+      setSales([])
+    } else {
+      const removed = new Set(removedIds)
+      setSales(prev => prev.filter(s => !removed.has(s.id)))
+    }
+    setSelectedCustomerId(null)
+    setSaleToEdit(null)
+    setIsClearOpen(false)
+    setActionMessage(
+      `${deleted} receipt${deleted === 1 ? '' : 's'} cleared${restored > 0 ? ` & stock restored for ${restored} item${restored === 1 ? '' : 's'}` : ''}.`
+    )
+    setTimeout(() => setActionMessage(''), 4000)
+    router.refresh()
   }
 
   const getPaymentBadge = (method: string) => {
@@ -452,6 +479,15 @@ export default function SoldItemsClient({ initialData }: { initialData: any[] })
         </div>
       )}
 
+      {/* ================= MODAL: CLEAR SALES (ADMIN ONLY) ================= */}
+      {isAdmin && isClearOpen && (
+        <ClearSalesModal
+          sales={sales}
+          onClose={() => setIsClearOpen(false)}
+          onCleared={handleCleared}
+        />
+      )}
+
       {/* ================= MAIN LEDGER VIEW ================= */}
       <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-200 shadow-sm">
         <div className="relative flex-1 max-w-lg">
@@ -462,9 +498,21 @@ export default function SoldItemsClient({ initialData }: { initialData: any[] })
             className="w-full pl-10 sm:pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none text-base sm:text-sm transition-all shadow-sm"
           />
         </div>
-        <button className="bg-white border border-gray-300 hover:border-brand text-gray-700 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center shrink-0">
-          <FileSpreadsheet className="h-4 w-4 mr-2" /> Export Ledgers
-        </button>
+        <div className="flex items-stretch gap-2 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsClearOpen(true)}
+              disabled={sales.length === 0}
+              className="flex-1 sm:flex-none bg-white border border-red-200 hover:bg-red-50 hover:border-red-300 text-red-600 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Eraser className="h-4 w-4 mr-2" /> Clear Sales
+            </button>
+          )}
+          <button className="flex-1 sm:flex-none bg-white border border-gray-300 hover:border-brand text-gray-700 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center">
+            <FileSpreadsheet className="h-4 w-4 mr-2" /> Export Ledgers
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI cards */}
