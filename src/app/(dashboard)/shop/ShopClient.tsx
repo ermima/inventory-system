@@ -8,7 +8,7 @@ import { formatETB } from '@/utils/formatters'
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, CreditCard, Banknote, UserPlus,
   PackageX, Calendar, X, PieChart, ArrowRightLeft, CheckCircle2, Loader2,
-  ChevronRight, Building2,
+  ChevronRight, Building2, Layers,
 } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
 import { processCheckoutAction, quickAddCustomerAction } from './actions'
@@ -33,7 +33,8 @@ interface ShopProps {
   userRole: string
 }
 
-type PaymentMethodType = 'CASH' | 'TRANSFER' | 'CREDIT' | 'PARTIAL_CREDIT' | 'SPLIT_PAY'
+// MIXED = Cash + Transfer + Credit in a single sale
+type PaymentMethodType = 'CASH' | 'TRANSFER' | 'CREDIT' | 'PARTIAL_CREDIT' | 'SPLIT_PAY' | 'MIXED'
 
 const PAYMENT_OPTIONS: {
   value: PaymentMethodType
@@ -57,7 +58,22 @@ const PAYMENT_OPTIONS: {
   { value: 'SPLIT_PAY', label: 'Split', icon: ArrowRightLeft,
     active: 'bg-indigo-600 text-white border-indigo-600 shadow-md',
     idle: 'bg-indigo-50/60 text-indigo-700 border-indigo-200 hover:bg-indigo-100' },
+  { value: 'MIXED', label: 'Mixed', icon: Layers,
+    active: 'bg-teal-600 text-white border-teal-600 shadow-md',
+    idle: 'bg-teal-50/60 text-teal-700 border-teal-200 hover:bg-teal-100' },
 ]
+
+const PAYMENT_FULL_LABEL: Record<PaymentMethodType, string> = {
+  CASH: 'Cash',
+  TRANSFER: 'Transfer',
+  CREDIT: 'Credit',
+  PARTIAL_CREDIT: 'Partial Credit',
+  SPLIT_PAY: 'Split Pay',
+  MIXED: 'Cash + Transfer + Credit',
+}
+
+// Avoids floating point drift (e.g. 0.1 + 0.2) when comparing / sending money amounts
+const round2 = (n: number) => Math.round(n * 100) / 100
 
 /* -------------------------------------------------------------------------- */
 /*  Small presentational helpers                                               */
@@ -70,10 +86,13 @@ function BankSelect({
   onChange: (v: string) => void
   banks: BankAccount[]
   placeholder: string
-  tone?: 'gray' | 'indigo' | 'orange'
+  tone?: 'gray' | 'indigo' | 'orange' | 'teal'
 }) {
   const border =
-    tone === 'indigo' ? 'border-indigo-200' : tone === 'orange' ? 'border-orange-200' : 'border-gray-300'
+    tone === 'indigo' ? 'border-indigo-200'
+      : tone === 'orange' ? 'border-orange-200'
+      : tone === 'teal' ? 'border-teal-200'
+      : 'border-gray-300'
   return (
     <div className="relative">
       <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -118,6 +137,10 @@ export default function ShopClient({
   const [splitCashAmount, setSplitCashAmount] = useState<string>('')
   const [partialPaidAmount, setPartialPaidAmount] = useState<string>('')
   const [partialBaseMethod, setPartialBaseMethod] = useState<'CASH' | 'TRANSFER'>('CASH')
+
+  // Mixed (Cash + Transfer + Credit) states — credit is whatever remains
+  const [mixedCashAmount, setMixedCashAmount] = useState<string>('')
+  const [mixedTransferAmount, setMixedTransferAmount] = useState<string>('')
 
   // Customer picker
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
@@ -202,6 +225,13 @@ export default function ShopClient({
 
   const splitCash = Number(splitCashAmount) || 0
   const partialPaid = Number(partialPaidAmount) || 0
+
+  // Mixed: cash + transfer are typed in, credit is the remainder
+  const mixedCash = Number(mixedCashAmount) || 0
+  const mixedTransfer = Number(mixedTransferAmount) || 0
+  const mixedPaidNow = round2(mixedCash + mixedTransfer)
+  const mixedCredit = Math.max(0, round2(totalAmount - mixedPaidNow))
+  const mixedOverAllocated = mixedPaidNow > 0 && mixedPaidNow >= round2(totalAmount)
 
   /* -------------------------------- cart ops ------------------------------- */
 
@@ -301,6 +331,15 @@ export default function ShopClient({
         return warn('Please select a Bank for the Transfer portion.')
     }
 
+    if (paymentMethod === 'MIXED') {
+      if (mixedCash <= 0) return warn('Enter the Cash amount (must be greater than 0).')
+      if (mixedTransfer <= 0) return warn('Enter the Transfer amount (must be greater than 0).')
+      if (mixedPaidNow >= round2(totalAmount))
+        return warn('Cash + Transfer must be less than the total, so a Credit balance remains.')
+      if (!selectedBank) return warn('Please select a Bank for the Transfer portion.')
+      if (!dueDate) return warn('Due Date is REQUIRED for the Credit portion.')
+    }
+
     setIsConfirmOpen(true)
   }
 
@@ -323,16 +362,22 @@ export default function ShopClient({
       finalDueDate = dueDate
     } else if (paymentMethod === 'SPLIT_PAY') {
       cashAmount = splitCash
-      transferAmount = totalAmount - cashAmount
+      transferAmount = round2(totalAmount - cashAmount)
       finalBankId = selectedBank
     } else if (paymentMethod === 'PARTIAL_CREDIT') {
-      creditAmount = totalAmount - partialPaid
+      creditAmount = round2(totalAmount - partialPaid)
       finalDueDate = dueDate
       if (partialBaseMethod === 'CASH') cashAmount = partialPaid
       if (partialBaseMethod === 'TRANSFER') {
         transferAmount = partialPaid
         finalBankId = selectedBank
       }
+    } else if (paymentMethod === 'MIXED') {
+      cashAmount = mixedCash
+      transferAmount = mixedTransfer
+      creditAmount = round2(totalAmount - mixedCash - mixedTransfer)
+      finalBankId = selectedBank
+      finalDueDate = dueDate
     }
 
     const result = await processCheckoutAction(
@@ -354,6 +399,8 @@ export default function ShopClient({
       setDueDate('')
       setSplitCashAmount('')
       setPartialPaidAmount('')
+      setMixedCashAmount('')
+      setMixedTransferAmount('')
       setIsProcessing(false)
       setIsConfirmOpen(false)
       setIsCartOpen(false)
@@ -387,6 +434,16 @@ export default function ShopClient({
   const inputCls =
     'h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-base text-gray-900 outline-none placeholder:text-gray-400 focus:border-brand focus:ring-2 focus:ring-brand/20 lg:h-10 lg:text-sm'
 
+  const confirmMessage = (() => {
+    const base = `Process checkout for ${formatETB(totalAmount)} via ${PAYMENT_FULL_LABEL[paymentMethod]}${
+      selectedCustomer ? ` for ${selectedCustomer.name}` : ''
+    }`
+    if (paymentMethod === 'MIXED') {
+      return `${base} (Cash ${formatETB(mixedCash)} + Transfer ${formatETB(mixedTransfer)} + Credit ${formatETB(mixedCredit)})?`
+    }
+    return `${base}?`
+  })()
+
   return (
     <div className="relative">
       {/* ------------------------------ Toast ------------------------------ */}
@@ -411,9 +468,7 @@ export default function ShopClient({
         <ConfirmModal
           isOpen={isConfirmOpen}
           title="Confirm Transaction"
-          message={`Process checkout for ${formatETB(totalAmount)} via ${paymentMethod.replace('_', ' ')}${
-            selectedCustomer ? ` for ${selectedCustomer.name}` : ''
-          }?`}
+          message={confirmMessage}
           confirmText="Complete Sale"
           cancelText="Cancel"
           type="warning"
@@ -786,18 +841,18 @@ export default function ShopClient({
 
           {/* ------------------------ Payment & checkout footer ------------------------ */}
           <div className="relative z-10 shrink-0 border-t border-gray-200 bg-white shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.08)]">
-            {/* Payment method selector */}
-            <div className="grid grid-cols-5 gap-1.5 px-3 pt-3">
+            {/* Payment method selector (3 x 2 grid so all six methods fit) */}
+            <div className="grid grid-cols-3 gap-1.5 px-3 pt-3">
               {PAYMENT_OPTIONS.map(({ value, label, icon: Icon, active, idle }) => (
                 <button
                   key={value}
                   onClick={() => setPaymentMethod(value)}
                   aria-pressed={paymentMethod === value}
-                  className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-[10px] font-bold transition-all sm:text-[11px] ${
+                  className={`flex h-10 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-bold transition-all sm:text-xs ${
                     paymentMethod === value ? active : idle
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   {label}
                 </button>
               ))}
@@ -875,6 +930,46 @@ export default function ShopClient({
                     <div className="flex items-center justify-between gap-2 rounded-md border border-orange-200 bg-white p-1.5 pl-2.5">
                       <label htmlFor="partial-due" className="text-xs font-bold text-orange-800">Due date</label>
                       <input id="partial-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)}
+                        className="h-9 rounded px-1 text-base font-bold outline-none lg:text-sm" />
+                    </div>
+                  </div>
+                )}
+
+                {/* ---------------- MIXED: Cash + Transfer + Credit ---------------- */}
+                {paymentMethod === 'MIXED' && (
+                  <div className="space-y-2 rounded-lg border border-teal-100 bg-teal-50 p-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-black uppercase text-teal-700">Cash paid</label>
+                        <input type="number" inputMode="decimal" min="0" placeholder="ETB" value={mixedCashAmount}
+                          onChange={(e) => setMixedCashAmount(e.target.value)}
+                          className="h-11 w-full rounded-md border border-teal-200 bg-white px-2.5 text-base font-bold outline-none focus:ring-2 focus:ring-teal-200 lg:h-10 lg:text-sm" />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-black uppercase text-teal-700">Transfer paid</label>
+                        <input type="number" inputMode="decimal" min="0" placeholder="ETB" value={mixedTransferAmount}
+                          onChange={(e) => setMixedTransferAmount(e.target.value)}
+                          className="h-11 w-full rounded-md border border-teal-200 bg-white px-2.5 text-base font-bold outline-none focus:ring-2 focus:ring-teal-200 lg:h-10 lg:text-sm" />
+                      </div>
+                    </div>
+
+                    <BankSelect value={selectedBank} onChange={setSelectedBank} banks={bankAccounts}
+                      placeholder="Bank for transfer part…" tone="teal" />
+
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-red-200 bg-white px-2.5 py-2">
+                      <span className="text-[10px] font-bold uppercase text-gray-500">Credit owed (remaining)</span>
+                      <span className="text-base font-black text-red-600">{formatETB(mixedCredit)}</span>
+                    </div>
+
+                    {mixedOverAllocated && (
+                      <p className="text-[11px] font-semibold text-red-600">
+                        Cash + Transfer must be less than the total so a Credit balance remains.
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-teal-200 bg-white p-1.5 pl-2.5">
+                      <label htmlFor="mixed-due" className="text-xs font-bold text-teal-800">Credit due date</label>
+                      <input id="mixed-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)}
                         className="h-9 rounded px-1 text-base font-bold outline-none lg:text-sm" />
                     </div>
                   </div>
