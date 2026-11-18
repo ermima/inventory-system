@@ -24,18 +24,29 @@ export async function markSaleAsPaid(saleId: string) {
 
   const patch = settlementPatch(sale)
 
-  // Only update a sale that is STILL unpaid, so a double click or two people
-  // settling the same sale can never add the cash twice.
+  // Only update a sale that is STILL in the state we just read (same stored
+  // payment_status value), so a double click or two people settling the same sale
+  // can never add the cash twice.
   const { data: updated, error } = await supabase
     .from('sales')
     .update(patch)
     .eq('id', saleId)
-    .eq('payment_status', 'UNPAID')
+    .eq('payment_status', sale.payment_status as string)
     .select('id')
 
-  if (error) return { error: error.message }
+  if (error) return { error: `Database error: ${error.message}` }
+
   if (!updated || updated.length === 0) {
-    return { error: 'The sale could not be updated. It may already be settled, or you may not have permission.' }
+    // Nothing changed and no error. Find out why instead of guessing.
+    const { data: again } = await supabase.from('sales').select('payment_status').eq('id', saleId).limit(1)
+    const nowStatus = ((again?.[0] as { payment_status?: string } | undefined)?.payment_status ?? '').toUpperCase()
+    if (again && again.length > 0 && nowStatus !== 'UNPAID') {
+      return { error: 'This sale was just settled by someone else. Refresh the page.' }
+    }
+    return {
+      error:
+        'The database refused the update (no row was changed). This is almost always a row-level security rule on the "sales" table that does not allow UPDATE for your role. Run check_sales_policies.sql in Supabase and send me the result.',
+    }
   }
 
   revalidatePath('/credit-sales')
