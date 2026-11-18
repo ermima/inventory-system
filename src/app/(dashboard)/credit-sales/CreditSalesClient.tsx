@@ -206,12 +206,12 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${method.cls}`}>{method.text}</span>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <p className="font-semibold text-gray-900">{formatETB(sale.total_amount)}</p>
+                      <p className="font-semibold text-gray-900">{formatETB(Number(sale.total_amount))}</p>
                       {unpaid && upfront > 0 && (
                         <p className="text-xs text-emerald-600">
                           Paid now {formatETB(upfront)}
                           {Number(sale.cash_amount) > 0 && Number(sale.transfer_amount) > 0 && (
-                            <> (cash {formatETB(sale.cash_amount ?? 0)} + transfer {formatETB(sale.transfer_amount ?? 0)})</>
+                            <> (cash {formatETB(Number(sale.cash_amount ?? 0))} + transfer {formatETB(Number(sale.transfer_amount ?? 0))})</>
                           )}
                         </p>
                       )}
