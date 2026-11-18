@@ -1,6 +1,6 @@
 // src/app/login/page.tsx
-import { login, signup } from './actions'
 import Image from 'next/image'
+import LoginForm from './LoginForm'
 
 export default async function LoginPage({
   searchParams,
@@ -13,15 +13,15 @@ export default async function LoginPage({
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-xl shadow-lg border border-gray-100">
-        
+
         {/* Header with Custom Logo */}
         <div>
           <div className="flex flex-col items-center">
             {/* Using Next.js Image for optimized rendering */}
             <div className="relative flex items-center justify-center w-20 h-20 mb-2">
-              <Image 
-                src="/logo.png" 
-                alt="GARDA Logo" 
+              <Image
+                src="/logo.png"
+                alt="GARDA Logo"
                 fill
                 className="object-contain drop-shadow-sm"
                 priority // Priority ensures the logo loads immediately (Good for LCP)
@@ -35,49 +35,8 @@ export default async function LoginPage({
           </p>
         </div>
 
-        {/* Display Error Message here if it exists */}
-        {message && (
-          <div className="bg-red-50 text-red-500 p-3 rounded-lg text-sm text-center border border-red-100 animate-in fade-in zoom-in-95 duration-200">
-            {message}
-          </div>
-        )}
-
-        <form className="mt-8 space-y-6" action={login}>
-          <div className="rounded-md shadow-sm space-y-4">
-            <div>
-              <label htmlFor="email-address" className="sr-only">Email address</label>
-              <input
-                id="email-address"
-                name="email"
-                type="email"
-                required
-                className="appearance-none rounded-lg relative block w-full px-4 py-3 border border-gray-300 placeholder-gray-400 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent sm:text-sm transition-all"
-                placeholder="Email address"
-              />
-            </div>
-            <div>
-              <label htmlFor="password" className="sr-only">Password</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                className="appearance-none rounded-lg relative block w-full px-4 py-3 border border-gray-300 placeholder-gray-400 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent sm:text-sm transition-all"
-                placeholder="Password"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-4">
-            <button
-              type="submit"
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-bold rounded-lg text-white bg-brand hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand transition-all shadow-sm hover:shadow active:scale-95"
-            >
-              Sign in
-            </button>
-            
-          </div>
-        </form>
+        {/* Error message (from the URL, or from the form itself) + the form */}
+        <LoginForm initialMessage={message} />
       </div>
 
       {/* Developer credit + copyright */}

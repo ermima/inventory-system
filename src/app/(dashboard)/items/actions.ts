@@ -74,7 +74,9 @@ function parseItemForm(formData: FormData) {
 }
 
 function friendlyError(error: { code?: string; message: string }) {
-  if (error.code === '23505') return 'An item with this code already exists.'
+  if (error.code === '23505') {
+    return 'An item with this code already exists. It may be archived: tick "Show archived" to check, or use a different code.'
+  }
   if (error.code === '23503') {
     return 'This item is used in other records (sales, purchases or stock movements) so it cannot be deleted. Set its stock to 0 instead.'
   }
@@ -196,4 +198,70 @@ export async function deleteItem(id: string): Promise<{ error?: string; archived
 
   revalidatePath('/items')
   return {}
+}
+
+/**
+ * ADMIN ONLY. Permanently deletes every archived item (all branches).
+ * Archived items that are still used by past receipts cannot be removed;
+ * they stay archived and are counted in `kept`.
+ * Each item is deleted on its own, so one blocked item never stops the others.
+ * No database function is needed. Nothing is ever deleted that is not archived.
+ */
+export async function clearArchivedItems(): Promise<{
+  error?: string
+  deleted?: number
+  kept?: number
+  deletedIds?: string[]
+}> {
+  const ctx = await requireManager()
+  if (!ctx.ok) return { error: ctx.error }
+  if (ctx.role !== 'ADMIN') return { error: 'Only an administrator can clear archived items.' }
+
+  const { data: archived, error: listError } = await ctx.supabase
+    .from('items')
+    .select('id')
+    .eq('is_active', false) // only archived items are ever touched
+
+  if (listError) return { error: listError.message }
+
+  const ids = ((archived ?? []) as { id: string }[]).map((row) => row.id)
+  const deletedIds: string[] = []
+  let kept = 0
+  let fatalError: string | undefined
+
+  type Outcome = { deleted: boolean; id: string; fatal?: string }
+  const CHUNK = 10
+
+  for (let i = 0; i < ids.length && !fatalError; i += CHUNK) {
+    const outcomes: Outcome[] = await Promise.all(
+      ids.slice(i, i + CHUNK).map(async (id): Promise<Outcome> => {
+        const { data, error } = await ctx.supabase.from('items').delete().eq('id', id).select('id')
+
+        if (error) {
+          // 23503 = foreign key violation: a past receipt still uses this item.
+          if (error.code === '23503') return { id, deleted: false }
+          return { id, deleted: false, fatal: error.message }
+        }
+        // No error but no row deleted: blocked by a database policy, so it stays.
+        return { id, deleted: !!data && data.length > 0 }
+      })
+    )
+
+    for (const outcome of outcomes) {
+      if (outcome.deleted) deletedIds.push(outcome.id)
+      else if (outcome.fatal) fatalError ??= outcome.fatal
+      else kept += 1
+    }
+  }
+
+  revalidatePath('/items')
+
+  return {
+    error: fatalError
+      ? `Stopped after an error (${fatalError}). ${deletedIds.length} item${deletedIds.length === 1 ? ' was' : 's were'} already deleted.`
+      : undefined,
+    deleted: deletedIds.length,
+    kept,
+    deletedIds,
+  }
 }

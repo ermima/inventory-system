@@ -6,12 +6,52 @@ import type { FormEvent, ReactNode } from 'react'
 import { InventoryItem, StoreLocation } from '@/types/database'
 import { formatETB } from '@/utils/formatters'
 import {
-  Plus, Search, Trash2, Edit, Eye, MapPin, Building2, X, AlertCircle, RotateCcw, CheckCircle2,
+  Plus, Search, Trash2, Edit, Eye, MapPin, Building2, X, AlertCircle, RotateCcw, CheckCircle2, Eraser,
+  Archive, ArrowUpDown, Tag,
 } from 'lucide-react'
-import { addItem, updateItem, deleteItem, restoreItem } from './actions'
+import { addItem, updateItem, deleteItem, restoreItem, clearArchivedItems } from './actions'
 import ConfirmModal from '@/components/ConfirmModal'
+import {
+  LOW_STOCK_LIMIT,
+  PAGE_SIZE,
+  SORT_OPTIONS,
+  countByStatus,
+  getTypeOptions,
+  isArchived,
+  isBelowCost,
+  matchesScope,
+  matchesStatus,
+  sortItems,
+  summarize,
+} from './itemFilters'
+import type { SortKey, StatusFilter } from './itemFilters'
 
-const LOW_STOCK_LIMIT = 10
+// Status chips above the list (the numbers on them come from countByStatus)
+const STATUS_CHIPS: { key: StatusFilter; label: string; hint: string; badge: string }[] = [
+  { key: 'all', label: 'All items', hint: 'Every active item', badge: 'bg-gray-100 text-gray-700' },
+  {
+    key: 'low',
+    label: 'Low stock',
+    hint: `Fewer than ${LOW_STOCK_LIMIT} in stock (includes items that are out of stock)`,
+    badge: 'bg-amber-100 text-amber-800',
+  },
+  { key: 'out', label: 'Out of stock', hint: 'Stock is 0', badge: 'bg-red-100 text-red-700' },
+  {
+    key: 'below_cost',
+    label: 'Below cost',
+    hint: 'Selling price is lower than the cost price',
+    badge: 'bg-red-100 text-red-700',
+  },
+  {
+    key: 'archived',
+    label: 'Archived',
+    hint: 'Items removed from active inventory',
+    badge: 'bg-gray-200 text-gray-700',
+  },
+]
+
+const filterSelectClass =
+  'w-full sm:w-auto rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:border-brand'
 
 // created_at / updated_at may or may not be in your InventoryItem type.
 type ItemWithMeta = InventoryItem & {
@@ -94,14 +134,20 @@ function Modal({
 }
 
 function StockBadge({ quantity }: { quantity: number }) {
+  if (quantity <= 0) {
+    return (
+      <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-red-100 text-red-700">Out of stock</span>
+    )
+  }
+
   const low = quantity < LOW_STOCK_LIMIT
   return (
     <span
       className={`px-2.5 py-1 rounded-md text-xs font-bold ${
-        low ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+        low ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-700'
       }`}
     >
-      {formatQty(quantity)} in stock
+      {formatQty(quantity)} in stock{low ? ' · low' : ''}
     </span>
   )
 }
@@ -380,6 +426,10 @@ export default function ItemsClient({
   const [items, setItems] = useState<ItemWithMeta[]>(initialItems)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [sortKey, setSortKey] = useState<SortKey>('newest')
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE)
 
   // Admins, and managers without an assigned branch, choose the branch themselves.
   const canChooseStore = userRole === 'ADMIN' || !assignedStore
@@ -400,30 +450,74 @@ export default function ItemsClient({
   const [pageNotice, setPageNotice] = useState('')
 
   // Archived (soft-deleted) items
-  const [showArchived, setShowArchived] = useState(false)
   const [restoringId, setRestoringId] = useState<string | null>(null)
 
-  const filteredItems = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase()
-    return items.filter((item) => {
-      if (!showArchived && item.is_active === false) return false
-      if (canChooseStore && selectedStoreFilter !== 'all' && item.store_id !== selectedStoreFilter) {
-        return false
-      }
-      if (!q) return true
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q) ||
-        item.type?.toLowerCase().includes(q) ||
-        !!item.stores?.name?.toLowerCase().includes(q)
-      )
-    })
-  }, [items, searchTerm, selectedStoreFilter, canChooseStore, showArchived])
+  // Admin-only: permanently remove all archived items
+  const [isClearArchivedOpen, setIsClearArchivedOpen] = useState(false)
+  const [isClearingArchived, setIsClearingArchived] = useState(false)
 
-  const archivedCount = useMemo(
-    () => items.filter((i) => i.is_active === false).length,
-    [items]
+  // The branch filter only applies to people who can choose a branch
+  const storeScope = canChooseStore ? selectedStoreFilter : 'all'
+
+  // Category options for the chosen branch; a category that no longer exists falls back to "all"
+  const typeOptions = useMemo(() => getTypeOptions(items, storeScope), [items, storeScope])
+  const effectiveType =
+    typeFilter !== 'all' && !typeOptions.includes(typeFilter) ? 'all' : typeFilter
+
+  // 1) branch + category + search   2) status chip   3) sort
+  const scopedItems = useMemo(
+    () =>
+      items.filter((item) =>
+        matchesScope(item, { search: searchTerm, storeId: storeScope, type: effectiveType })
+      ),
+    [items, searchTerm, storeScope, effectiveType]
   )
+  const counts = useMemo(() => countByStatus(scopedItems), [scopedItems])
+  const filteredItems = useMemo(
+    () => sortItems(scopedItems.filter((item) => matchesStatus(item, statusFilter)), sortKey),
+    [scopedItems, statusFilter, sortKey]
+  )
+  const summary = useMemo(() => summarize(filteredItems), [filteredItems])
+  const visibleItems = filteredItems.slice(0, visibleLimit)
+  const remaining = filteredItems.length - visibleItems.length
+
+  // ALL archived items (not only the filtered ones): this is what "Clear archived" deletes
+  const archivedTotal = useMemo(() => items.filter(isArchived).length, [items])
+
+  const hasActiveFilters =
+    searchTerm.trim() !== '' ||
+    statusFilter !== 'all' ||
+    effectiveType !== 'all' ||
+    storeScope !== 'all'
+
+  // Back to the first page whenever the list changes
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE)
+  }, [searchTerm, storeScope, effectiveType, statusFilter, sortKey])
+
+  function clearFilters() {
+    setSearchTerm('')
+    setSelectedStoreFilter('all')
+    setTypeFilter('all')
+    setStatusFilter('all')
+  }
+
+  const emptyMessage = (() => {
+    if (items.length === 0) return 'No items yet. Click "Add New Item" to create the first one.'
+    if (searchTerm.trim()) return `No items match "${searchTerm.trim()}" with the current filters.`
+    switch (statusFilter) {
+      case 'archived':
+        return 'No archived items.'
+      case 'low':
+        return 'No low-stock items. Everything is well stocked.'
+      case 'out':
+        return 'No items are out of stock.'
+      case 'below_cost':
+        return 'No items are priced below their cost.'
+      default:
+        return 'No items found.'
+    }
+  })()
 
   function openAdd() {
     setFormError('')
@@ -495,7 +589,7 @@ export default function ItemsClient({
         // Item has sales history, so it was archived instead of deleted.
         setItems((prev) => prev.map((i) => (i.id === target.id ? { ...i, is_active: false } : i)))
         setPageNotice(
-          `"${target.name}" has sales history, so it was archived instead of deleted. Old receipts are unchanged. You can restore it with "Show archived".`
+          `"${target.name}" has sales history, so it was archived instead of deleted. Old receipts are unchanged. You can restore it from the "Archived" filter.`
         )
       } else {
         setItems((prev) => prev.filter((i) => i.id !== target.id))
@@ -526,6 +620,43 @@ export default function ItemsClient({
       setPageError('Network error. The item was not restored.')
     } finally {
       setRestoringId(null)
+    }
+  }
+
+  async function handleClearArchived() {
+    setIsClearingArchived(true)
+    setPageError('')
+    setPageNotice('')
+
+    try {
+      const result = await clearArchivedItems()
+
+      // Items that were really deleted leave the list, even if a later one failed
+      const removed = new Set(result.deletedIds ?? [])
+      if (removed.size > 0) setItems((prev) => prev.filter((i) => !removed.has(i.id)))
+
+      if (result.error) {
+        setPageError(result.error)
+        return
+      }
+
+      const deleted = result.deleted ?? 0
+      const kept = result.kept ?? 0
+      setPageNotice(
+        `${deleted} archived item${deleted === 1 ? '' : 's'} permanently deleted.` +
+          (kept > 0
+            ? ` ${kept} item${kept === 1 ? '' : 's'} could not be removed (normally because ${
+                kept === 1 ? 'it appears' : 'they appear'
+              } in past receipts), so ${kept === 1 ? 'it stays' : 'they stay'} archived. To remove ${
+                kept === 1 ? 'it' : 'them'
+              }, clear those receipts first (Sold Items, Clear Sales).`
+            : '')
+      )
+    } catch {
+      setPageError('Network error. Nothing was deleted.')
+    } finally {
+      setIsClearingArchived(false)
+      setIsClearArchivedOpen(false)
     }
   }
 
@@ -565,6 +696,18 @@ export default function ItemsClient({
         </div>
       )}
 
+      <ConfirmModal
+        isOpen={isClearArchivedOpen}
+        title="Clear Archived Items"
+        message={`Permanently delete all ${archivedTotal} archived item${archivedTotal === 1 ? '' : 's'} (all branches)? Items that appear in past receipts cannot be removed and will stay archived. The codes of the deleted items become free to use again. This cannot be undone.`}
+        confirmText="Yes, Clear Archived"
+        cancelText="Cancel"
+        type="danger"
+        isLoading={isClearingArchived}
+        onConfirm={handleClearArchived}
+        onCancel={() => setIsClearArchivedOpen(false)}
+      />
+
       {pageNotice && (
         <div
           role="status"
@@ -583,65 +726,180 @@ export default function ItemsClient({
         </div>
       )}
 
-      {/* Header & Actions */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-        <div className="relative flex-1 w-full max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search items by code, name, type..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-sm"
-          />
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
-          {archivedCount > 0 && (
-            <label className="flex items-center gap-2 text-sm text-gray-700 font-medium cursor-pointer select-none shrink-0">
-              <input
-                type="checkbox"
-                checked={showArchived}
-                onChange={(e) => setShowArchived(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
-              Show archived ({archivedCount})
-            </label>
-          )}
-
-          {canChooseStore && (
-            <div className="flex items-center gap-1.5 w-full sm:w-auto">
-              <Building2 className="h-4 w-4 text-brand shrink-0" />
-              <select
-                value={selectedStoreFilter}
-                onChange={(e) => setSelectedStoreFilter(e.target.value)}
-                className="w-full sm:w-auto rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:border-brand"
+      {/* Search, filters & actions */}
+      <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          <div className="relative flex-1 w-full lg:max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <input
+              type="text"
+              aria-label="Search items"
+              placeholder="Search code, name, category or branch..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setSearchTerm('')
+              }}
+              className="w-full pl-10 pr-9 py-2 border border-gray-300 rounded-lg focus:ring-brand focus:border-brand outline-none text-sm"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
-                <option value="all">All Branches</option>
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 lg:ml-auto">
+            {canChooseStore && (
+              <div className="flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 text-brand shrink-0" />
+                <select
+                  aria-label="Filter by branch"
+                  value={selectedStoreFilter}
+                  onChange={(e) => setSelectedStoreFilter(e.target.value)}
+                  className={filterSelectClass}
+                >
+                  <option value="all">All Branches</option>
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {!canChooseStore && assignedStore && (
+              <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-2 rounded-lg border border-brand/20 text-sm font-bold justify-center">
+                <MapPin className="w-4 h-4 shrink-0" />
+                <span>{assignedStore.name}</span>
+              </div>
+            )}
+
+            {typeOptions.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <Tag className="h-4 w-4 text-brand shrink-0" />
+                <select
+                  aria-label="Filter by category"
+                  value={effectiveType}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  className={filterSelectClass}
+                >
+                  <option value="all">All Categories</option>
+                  {typeOptions.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown className="h-4 w-4 text-brand shrink-0" />
+              <select
+                aria-label="Sort items"
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as SortKey)}
+                className={filterSelectClass}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
                   </option>
                 ))}
               </select>
             </div>
-          )}
 
-          {!canChooseStore && assignedStore && (
-            <div className="shrink-0 flex items-center gap-1.5 bg-brand-light text-brand px-3 py-2 rounded-lg border border-brand/20 text-sm font-bold w-full sm:w-auto justify-center">
-              <MapPin className="w-4 h-4 shrink-0" />
-              <span>{assignedStore.name}</span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={openAdd}
-            className="w-full sm:w-auto bg-brand hover:bg-brand-hover text-white px-5 py-2 rounded-lg font-bold transition-colors shadow-sm flex items-center justify-center shrink-0"
-          >
-            <Plus className="h-5 w-5 mr-1.5" /> Add New Item
-          </button>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="w-full sm:w-auto bg-brand hover:bg-brand-hover text-white px-5 py-2 rounded-lg font-bold transition-colors shadow-sm flex items-center justify-center shrink-0"
+            >
+              <Plus className="h-5 w-5 mr-1.5" /> Add New Item
+            </button>
+          </div>
         </div>
+
+        {/* Status chips with live counts */}
+        <div role="group" aria-label="Filter by status" className="flex items-center gap-2 overflow-x-auto pb-1">
+          {STATUS_CHIPS.map((chip) => {
+            const active = statusFilter === chip.key
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                aria-pressed={active}
+                title={chip.hint}
+                onClick={() => setStatusFilter(chip.key)}
+                className={`shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-sm font-semibold transition-colors ${
+                  active
+                    ? 'bg-brand text-white border-brand shadow-sm'
+                    : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400 hover:bg-gray-50'
+                }`}
+              >
+                {chip.label}
+                <span
+                  className={`min-w-[1.5rem] px-1.5 py-0.5 rounded-full text-xs font-bold text-center ${
+                    active ? 'bg-white/25 text-white' : chip.badge
+                  }`}
+                >
+                  {counts[chip.key]}
+                </span>
+              </button>
+            )
+          })}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-gray-500 hover:text-gray-800"
+            >
+              <X className="h-4 w-4" /> Clear filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Archived view: explanation + admin-only clean-up */}
+      {statusFilter === 'archived' && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700">
+          <Archive className="h-5 w-5 text-gray-500 shrink-0" />
+          <p className="flex-1">
+            These items were removed from your active inventory. Past receipts that used them are unchanged.
+            Use the restore button to bring an item back.
+          </p>
+          {userRole === 'ADMIN' && archivedTotal > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsClearArchivedOpen(true)}
+              className="shrink-0 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50 text-sm font-bold transition-colors"
+            >
+              <Eraser className="h-4 w-4" /> Clear all archived ({archivedTotal})
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Result summary */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1 text-xs text-gray-500">
+        <p>
+          Showing <strong className="text-gray-700">{visibleItems.length}</strong> of{' '}
+          <strong className="text-gray-700">{filteredItems.length}</strong> item
+          {filteredItems.length === 1 ? '' : 's'}
+        </p>
+        {statusFilter !== 'archived' && filteredItems.length > 0 && (
+          <p>
+            Stock value: <strong className="text-gray-700">{formatETB(summary.costValue)}</strong> at cost ·{' '}
+            <strong className="text-gray-700">{formatETB(summary.sellValue)}</strong> at selling price
+          </p>
+        )}
       </div>
 
       {/* Data Table */}
@@ -661,12 +919,21 @@ export default function ItemsClient({
             <tbody className="divide-y divide-gray-100">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
-                    No items found.
+                  <td colSpan={6} className="px-6 py-10 text-center text-gray-500">
+                    <p>{emptyMessage}</p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="mt-2 text-sm font-semibold text-brand hover:underline"
+                      >
+                        Clear filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item) => (
+                visibleItems.map((item) => (
                   <tr
                     key={item.id}
                     className={`hover:bg-gray-50/50 transition-colors ${
@@ -702,6 +969,14 @@ export default function ItemsClient({
                     <td className="px-6 py-4">
                       <p className="text-xs text-gray-500">Cost: {formatETB(item.cost_price)}</p>
                       <p className="font-bold text-gray-900 mt-0.5">Sell: {formatETB(item.price)}</p>
+                      {!isArchived(item) && isBelowCost(item) && (
+                        <span
+                          title="Selling price is lower than the cost price"
+                          className="mt-1 inline-block bg-red-100 text-red-700 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
+                        >
+                          Below cost
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <StockBadge quantity={item.stock_quantity} />
@@ -756,6 +1031,18 @@ export default function ItemsClient({
             </tbody>
           </table>
         </div>
+
+        {remaining > 0 && (
+          <div className="border-t border-gray-100 bg-gray-50 p-3 text-center">
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
+              className="text-sm font-bold text-brand hover:underline"
+            >
+              Show more ({remaining} remaining)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* View details */}
