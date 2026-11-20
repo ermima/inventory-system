@@ -20,7 +20,7 @@ export default async function LoginPage({
             {/* Using Next.js Image for optimized rendering */}
             <div className="relative flex items-center justify-center w-20 h-20 mb-2">
               <Image
-                src="/logo.png"
+                src="/logonew.png"
                 alt="GARDA Logo"
                 fill
                 className="object-contain drop-shadow-sm"

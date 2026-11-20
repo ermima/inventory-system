@@ -7,9 +7,9 @@ import { InventoryItem, StoreLocation } from '@/types/database'
 import { formatETB } from '@/utils/formatters'
 import {
   Plus, Search, Trash2, Edit, Eye, MapPin, Building2, X, AlertCircle, RotateCcw, CheckCircle2, Eraser,
-  Archive, ArrowUpDown, Tag,
+  Archive, ArrowUpDown, Tag, PackagePlus, History,
 } from 'lucide-react'
-import { addItem, updateItem, deleteItem, restoreItem, clearArchivedItems } from './actions'
+import { addItem, updateItem, deleteItem, restoreItem, restockItem, getItemRestocks, clearArchivedItems } from './actions'
 import ConfirmModal from '@/components/ConfirmModal'
 import {
   LOW_STOCK_LIMIT,
@@ -24,7 +24,7 @@ import {
   sortItems,
   summarize,
 } from './itemFilters'
-import type { SortKey, StatusFilter } from './itemFilters'
+import type { RestockRecord, SortKey, StatusFilter } from './itemFilters'
 
 // Status chips above the list (the numbers on them come from countByStatus)
 const STATUS_CHIPS: { key: StatusFilter; label: string; hint: string; badge: string }[] = [
@@ -162,6 +162,110 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 /* ------------------------------------------------------------------ */
+/* Restock history (inside the detail modal)                           */
+/* ------------------------------------------------------------------ */
+
+function RestockHistory({ itemId, unit }: { itemId: string; unit: string }) {
+  const [records, setRecords] = useState<RestockRecord[] | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    setRecords(null)
+    setError('')
+    getItemRestocks(itemId)
+      .then((result) => {
+        if (cancelled) return
+        if (result.error) setError(result.error)
+        else setRecords(result.records ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setError('Network error. Could not load the restock history.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [itemId])
+
+  const totalAdded = (records ?? []).reduce((sum, r) => sum + r.quantity_added, 0)
+
+  // "ETB 12.00" and, when the price changed in that restock, "(was ETB 10.00)"
+  const priceCell = (now: number, before: number | null) => (
+    <>
+      {formatETB(now)}
+      {before !== null && before !== now && (
+        <span className="block text-[11px] font-normal text-gray-400">was {formatETB(before)}</span>
+      )}
+    </>
+  )
+
+  return (
+    <section className="mt-6" aria-label="Restock history">
+      <div className="flex items-center justify-between">
+        <h5 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+          <History className="h-4 w-4 text-brand" /> Restock history
+        </h5>
+        {records && records.length > 0 && (
+          <span className="text-xs text-gray-500">
+            {records.length} restock{records.length === 1 ? '' : 's'} · {formatQty(totalAdded)} {unit} added in total
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2 rounded-lg border border-gray-200 overflow-hidden">
+        {error ? (
+          <p role="alert" className="p-3 text-sm text-red-600 bg-red-50">{error}</p>
+        ) : records === null ? (
+          <div role="status" aria-busy="true" className="p-3 space-y-2 animate-pulse">
+            <span className="sr-only">Loading restock history...</span>
+            <div className="h-4 w-full rounded bg-gray-200" />
+            <div className="h-4 w-5/6 rounded bg-gray-100" />
+            <div className="h-4 w-4/6 rounded bg-gray-100" />
+          </div>
+        ) : records.length === 0 ? (
+          <p className="p-4 text-sm text-gray-500 text-center">
+            No restocks recorded yet. Every time you use <strong>Add Stock</strong> it will be listed here.
+          </p>
+        ) : (
+          <div className="max-h-64 overflow-auto">
+            <table className="w-full text-left text-xs text-gray-600 whitespace-nowrap">
+              <thead className="bg-gray-50 text-gray-500 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">When</th>
+                  <th className="px-3 py-2 font-semibold text-right">Added</th>
+                  <th className="px-3 py-2 font-semibold text-right">Stock after</th>
+                  <th className="px-3 py-2 font-semibold text-right">Cost price</th>
+                  <th className="px-3 py-2 font-semibold text-right">Selling price</th>
+                  <th className="px-3 py-2 font-semibold">By</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {records.map((r) => (
+                  <tr key={r.id}>
+                    <td className="px-3 py-2">{formatDate(r.created_at)}</td>
+                    <td className="px-3 py-2 text-right font-bold text-emerald-700">+{formatQty(r.quantity_added)}</td>
+                    <td className="px-3 py-2 text-right">{formatQty(r.stock_after)}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-gray-900">
+                      {priceCell(r.cost_price, r.previous_cost_price)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold text-gray-900">
+                      {priceCell(r.selling_price, r.previous_selling_price)}
+                    </td>
+                    <td className="px-3 py-2 max-w-[10rem] truncate" title={r.created_by_email ?? undefined}>
+                      {r.created_by_email ?? '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
 /* Detail modal                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -170,11 +274,13 @@ function ItemDetailModal({
   store,
   onClose,
   onEdit,
+  onRestock,
 }: {
   item: ItemWithMeta
   store: StoreLocation | undefined
   onClose: () => void
   onEdit: () => void
+  onRestock: () => void
 }) {
   const profitPerUnit = item.price - item.cost_price
   const margin = item.price > 0 ? (profitPerUnit / item.price) * 100 : null
@@ -222,6 +328,8 @@ function ItemDetailModal({
           <DetailRow label="Last Updated">{formatDate(item.updated_at)}</DetailRow>
         </dl>
 
+        <RestockHistory itemId={item.id} unit={item.unit} />
+
         <div className="mt-8 flex justify-end gap-3 pt-4 border-t border-gray-100">
           <button
             type="button"
@@ -230,6 +338,15 @@ function ItemDetailModal({
           >
             Close
           </button>
+          {item.is_active !== false && (
+            <button
+              type="button"
+              onClick={onRestock}
+              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm flex items-center"
+            >
+              <PackagePlus className="h-4 w-4 mr-1.5" /> Add Stock
+            </button>
+          )}
           <button
             type="button"
             onClick={onEdit}
@@ -414,6 +531,176 @@ function ItemFormModal({
 }
 
 /* ------------------------------------------------------------------ */
+/* Restock modal (add stock to an existing item)                       */
+/* ------------------------------------------------------------------ */
+
+const QUICK_ADD = [5, 10, 25, 50, 100]
+
+function RestockModal({
+  item,
+  isSubmitting,
+  error,
+  onSubmit,
+  onClose,
+}: {
+  item: ItemWithMeta
+  isSubmitting: boolean
+  error: string
+  onSubmit: (e: FormEvent<HTMLFormElement>) => void
+  onClose: () => void
+}) {
+  const [qty, setQty] = useState('')
+  const [cost, setCost] = useState(String(item.cost_price))
+  const [price, setPrice] = useState(String(item.price))
+
+  const add = Number(qty)
+  const validAdd = qty.trim() !== '' && Number.isFinite(add) && add > 0
+  const newStock = validAdd ? Math.round((item.stock_quantity + add) * 1e6) / 1e6 : null
+
+  const costNum = Number(cost)
+  const priceNum = Number(price)
+  const costChanged = cost.trim() !== '' && Number.isFinite(costNum) && costNum !== item.cost_price
+  const priceChanged = price.trim() !== '' && Number.isFinite(priceNum) && priceNum !== item.price
+  const effectiveCost = costChanged ? costNum : item.cost_price
+  const effectivePrice = priceChanged ? priceNum : item.price
+  const belowCost = effectivePrice < effectiveCost
+  const profit = effectivePrice - effectiveCost
+  const margin = effectivePrice > 0 ? (profit / effectivePrice) * 100 : null
+
+  return (
+    <Modal title="Add Stock" onClose={onClose} maxWidth="max-w-lg">
+      <form onSubmit={onSubmit} className="p-6">
+        {error && (
+          <div role="alert" className="mb-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg border border-red-100 flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="mb-5">
+          <h4 className="text-lg font-bold text-gray-900">{item.name}</h4>
+          <p className="text-sm text-brand font-mono mt-0.5">{item.code}</p>
+          <div className="mt-2 flex items-center gap-2 text-sm text-gray-600">
+            Current stock: <StockBadge quantity={item.stock_quantity} />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="restock-qty" className="block text-sm font-medium text-gray-700 mb-1">
+            Quantity to add ({item.unit}) *
+          </label>
+          <input
+            id="restock-qty"
+            name="add_quantity"
+            type="number"
+            step="any"
+            min="0"
+            required
+            autoFocus
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            placeholder="e.g. 20"
+            className={inputClass}
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            {QUICK_ADD.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setQty(String((validAdd ? add : 0) + n))}
+                className="px-2.5 py-1 text-xs font-bold rounded-full border border-gray-200 text-gray-600 hover:border-emerald-500 hover:text-emerald-700"
+              >
+                +{n}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          aria-live="polite"
+          className={`mt-4 rounded-lg border p-3 text-sm ${
+            newStock === null ? 'border-gray-200 bg-gray-50 text-gray-500' : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          }`}
+        >
+          {newStock === null ? (
+            'Enter a quantity to see the new stock.'
+          ) : (
+            <>
+              {formatQty(item.stock_quantity)} + {formatQty(add)} = <strong>{formatQty(newStock)} {item.unit}</strong> in stock
+            </>
+          )}
+        </div>
+
+        <div className="mt-5 border-t border-gray-100 pt-4">
+          <p className="text-sm font-medium text-gray-700">
+            Prices <span className="font-normal text-gray-400">(optional: change only if the new delivery has a different price)</span>
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="restock-cost" className="block text-xs text-gray-500 mb-1">Cost price (ETB)</label>
+              <input
+                id="restock-cost"
+                name={costChanged ? 'cost_price' : undefined}
+                type="number"
+                step="any"
+                min="0"
+                value={cost}
+                onChange={(e) => setCost(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="restock-price" className="block text-xs text-gray-500 mb-1">Selling price (ETB)</label>
+              <input
+                id="restock-price"
+                name={priceChanged ? 'price' : undefined}
+                type="number"
+                step="any"
+                min="0"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          {(costChanged || priceChanged) && (
+            <p className="mt-2 text-xs text-gray-500">
+              {costChanged && <>Cost {formatETB(item.cost_price)} → <strong>{formatETB(costNum)}</strong>. </>}
+              {priceChanged && <>Selling {formatETB(item.price)} → <strong>{formatETB(priceNum)}</strong>. </>}
+              The new price applies to all of this item&apos;s stock, not only the new units.
+            </p>
+          )}
+          <p className={`mt-2 text-xs ${belowCost ? 'text-red-600 font-semibold' : 'text-gray-500'}`}>
+            {belowCost
+              ? `Warning: selling price is lower than the cost price (${formatETB(profit)} per ${item.unit}).`
+              : `Profit per ${item.unit}: ${formatETB(profit)}${margin !== null ? ` (${margin.toFixed(1)}% margin)` : ''}`}
+          </p>
+        </div>
+
+        <div className="mt-8 flex justify-end gap-3 pt-4 border-t border-gray-100">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors font-medium"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting || !validAdd}
+            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm flex items-center disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            <PackagePlus className="h-4 w-4 mr-1.5" />
+            {isSubmitting ? 'Adding...' : 'Add Stock'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------------ */
 /* Main component                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -440,6 +727,11 @@ export default function ItemsClient({
   const [viewingItem, setViewingItem] = useState<ItemWithMeta | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
+
+  // Restock (add stock to an existing item)
+  const [restockingItem, setRestockingItem] = useState<ItemWithMeta | null>(null)
+  const [isRestocking, setIsRestocking] = useState(false)
+  const [restockError, setRestockError] = useState('')
 
   // Delete states
   const [itemToDelete, setItemToDelete] = useState<ItemWithMeta | null>(null)
@@ -570,6 +862,50 @@ export default function ItemsClient({
       setFormError('Network error. Please check your connection and try again.')
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  function openRestock(item: ItemWithMeta) {
+    setRestockError('')
+    setViewingItem(null)
+    setRestockingItem(item)
+  }
+
+  function closeRestock() {
+    if (isRestocking) return
+    setRestockingItem(null)
+    setRestockError('')
+  }
+
+  async function handleRestock(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!restockingItem) return
+    const target = restockingItem
+    setIsRestocking(true)
+    setRestockError('')
+
+    try {
+      const result = await restockItem(target.id, new FormData(e.currentTarget))
+      if (result.error || !result.item) {
+        setRestockError(result.error ?? 'Something went wrong. Please try again.')
+        return
+      }
+
+      const saved = result.item as ItemWithMeta
+      setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
+      setRestockingItem(null)
+      setPageError(
+        result.historyWarning
+          ? `The stock was added, but the restock history could not be saved: ${result.historyWarning}`
+          : ''
+      )
+      setPageNotice(
+        `Added ${formatQty(result.added ?? 0)} ${target.unit} to "${target.name}". Stock is now ${formatQty(saved.stock_quantity)}.`
+      )
+    } catch {
+      setRestockError('Network error. The stock was not changed.')
+    } finally {
+      setIsRestocking(false)
     }
   }
 
@@ -1006,6 +1342,19 @@ export default function ItemsClient({
                         <>
                           <button
                             type="button"
+                            title="Add stock"
+                            aria-label={`Add stock to ${item.name}`}
+                            onClick={() => openRestock(item)}
+                            className={`transition-colors p-1 rounded-md ${
+                              item.stock_quantity < LOW_STOCK_LIMIT
+                                ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                : 'text-gray-400 hover:text-emerald-600'
+                            }`}
+                          >
+                            <PackagePlus className="h-5 w-5 inline" />
+                          </button>
+                          <button
+                            type="button"
                             title="Edit item"
                             aria-label={`Edit ${item.name}`}
                             onClick={() => openEdit(item)}
@@ -1052,6 +1401,19 @@ export default function ItemsClient({
           store={viewingStore}
           onClose={() => setViewingItem(null)}
           onEdit={() => openEdit(viewingItem)}
+          onRestock={() => openRestock(viewingItem)}
+        />
+      )}
+
+      {/* Add stock to an existing item (key resets the form per item) */}
+      {restockingItem && (
+        <RestockModal
+          key={restockingItem.id}
+          item={restockingItem}
+          isSubmitting={isRestocking}
+          error={restockError}
+          onSubmit={handleRestock}
+          onClose={closeRestock}
         />
       )}
 

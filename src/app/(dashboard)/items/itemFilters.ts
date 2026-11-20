@@ -169,3 +169,17 @@ export function summarize(items: FilterableItem[]): { costValue: number; sellVal
 
   return { costValue, sellValue }
 }
+
+/** One "Add Stock" event, as shown in the item's history. */
+export interface RestockRecord {
+  id: string
+  created_at: string
+  quantity_added: number
+  stock_before: number
+  stock_after: number
+  cost_price: number
+  selling_price: number
+  previous_cost_price: number | null
+  previous_selling_price: number | null
+  created_by_email: string | null
+}
