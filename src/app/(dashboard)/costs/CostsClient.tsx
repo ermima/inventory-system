@@ -1,46 +1,120 @@
 // src/app/(dashboard)/costs/CostsClient.tsx
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { DailyCost } from '@/types/database'
 import { formatETB, formatDate } from '@/utils/formatters'
-import { Wallet, Plus, Trash2 } from 'lucide-react'
+import { Wallet, Plus, Trash2, AlertTriangle, ArrowLeft, Check } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
 import { addCost, deleteCost } from './actions'
 
+type Step = 'form' | 'confirm'
+
 export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: DailyCost[], isAdmin: boolean }) {
+  const router = useRouter()
   const [costs, setCosts] = useState<DailyCost[]>(initialCosts)
+  const [pageError, setPageError] = useState('')
+
+  // Add-expense modal state
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [step, setStep] = useState<Step>('form')
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
 
+  // Delete modal state
   const [itemToDelete, setItemToDelete] = useState<string | null>(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
 
-  const handleAdd = async (e: React.FormEvent<HTMLFormElement>) => {
+  // Keep the list in sync after router.refresh() brings fresh server data
+  useEffect(() => {
+    setCosts(initialCosts)
+  }, [initialCosts])
+
+  const parsedAmount = parseFloat(amount)
+
+  const openModal = () => {
+    setAmount('')
+    setReason('')
+    setError('')
+    setStep('form')
+    setIsModalOpen(true)
+  }
+
+  const closeModal = () => {
+    if (isSubmitting) return
+    setIsModalOpen(false)
+    setStep('form')
+    setError('')
+  }
+
+  // Step 1: validate the form, then ask the user to confirm the amount
+  const handleReview = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setIsSubmitting(true)
-    const result = await addCost(new FormData(e.currentTarget))
-    if (result.error) {
-      setError(result.error)
-      setIsSubmitting(false)
-    } else {
-      window.location.reload()
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 1) {
+      setError('Please enter a valid amount of at least 1 ETB.')
+      return
     }
+    if (!reason.trim()) {
+      setError('Please enter a reason / description.')
+      return
+    }
+    setError('')
+    setStep('confirm')
+  }
+
+  // Step 2: user confirmed -> actually save
+  const handleConfirmSave = async () => {
+    setIsSubmitting(true)
+    setError('')
+    try {
+      const formData = new FormData()
+      formData.set('amount', parsedAmount.toFixed(2))
+      formData.set('reason', reason.trim())
+
+      const result = await addCost(formData)
+      if (result.error) {
+        setError(result.error)
+        setStep('form')
+        return
+      }
+
+      setIsModalOpen(false)
+      setStep('form')
+      router.refresh()
+    } catch {
+      setError('Something went wrong. Please try again.')
+      setStep('form')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const askDelete = (id: string) => {
+    setItemToDelete(id)
+    setIsDeleteModalOpen(true)
   }
 
   const confirmDelete = async () => {
     if (!itemToDelete) return
-    await deleteCost(itemToDelete)
-    setCosts(costs.filter(c => c.id !== itemToDelete))
+    const result = await deleteCost(itemToDelete)
+    if (result?.error) {
+      setPageError(result.error)
+    } else {
+      setPageError('')
+      setCosts(prev => prev.filter(c => c.id !== itemToDelete))
+    }
     setIsDeleteModalOpen(false)
+    setItemToDelete(null)
   }
 
   const totalCosts = costs.reduce((sum, c) => sum + Number(c.amount), 0)
 
   return (
-    <div className="space-y-6">
-      <ConfirmModal 
+    <div className="space-y-4 sm:space-y-6">
+      <ConfirmModal
         isOpen={isDeleteModalOpen}
         title="Delete Expense"
         message="Are you sure you want to delete this expense record?"
@@ -50,69 +124,203 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
         onCancel={() => setIsDeleteModalOpen(false)}
       />
 
-      <div className="flex justify-between items-center bg-white p-4 rounded-xl border shadow-sm">
+      {pageError && (
+        <div className="p-3 bg-red-50 text-red-600 text-sm rounded-lg border border-red-100">{pageError}</div>
+      )}
+
+      {/* Summary bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-white p-4 rounded-xl border shadow-sm">
         <div>
           <p className="text-xs text-gray-500 font-semibold uppercase">Total Expenses Recorded</p>
-          <p className="text-xl font-bold text-red-600">{formatETB(totalCosts)}</p>
+          <p className="text-xl sm:text-2xl font-bold text-red-600 break-words">{formatETB(totalCosts)}</p>
         </div>
-        <button onClick={() => setIsModalOpen(true)} className="bg-brand text-white px-4 py-2 rounded-lg font-medium flex items-center">
+        <button
+          onClick={openModal}
+          className="w-full sm:w-auto bg-brand text-white px-4 py-3 sm:py-2 rounded-lg font-medium flex items-center justify-center"
+        >
           <Plus className="w-4 h-4 mr-2" /> Log Expense
         </button>
       </div>
 
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
-        <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-gray-50 border-b">
-            <tr>
-              <th className="px-6 py-4 font-semibold">Date</th>
-              <th className="px-6 py-4 font-semibold">Reason / Description</th>
-              {isAdmin && <th className="px-6 py-4 font-semibold">Registered By (Staff)</th>}
-              <th className="px-6 py-4 font-semibold text-right">Amount</th>
-              {isAdmin && <th className="px-6 py-4 text-right">Actions</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {costs.map(cost => (
-              <tr key={cost.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4">{formatDate(cost.created_at)}</td>
-                <td className="px-6 py-4 font-medium text-gray-900">{cost.reason}</td>
-                {isAdmin && <td className="px-6 py-4 text-gray-500">{cost.user_email || 'Unknown'}</td>}
-                <td className="px-6 py-4 text-right font-bold text-red-600">{formatETB(cost.amount)}</td>
-                {isAdmin && (
-                  <td className="px-6 py-4 text-right">
-                    <button onClick={() => { setItemToDelete(cost.id); setIsDeleteModalOpen(true); }} className="text-red-500">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* Mobile: card list */}
+      <div className="md:hidden space-y-3">
+        {costs.length === 0 && (
+          <div className="bg-white rounded-xl border shadow-sm p-8 text-center text-sm text-gray-500">
+            No expenses recorded yet.
+          </div>
+        )}
+        {costs.map(cost => (
+          <div key={cost.id} className="bg-white rounded-xl border shadow-sm p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-gray-500">{formatDate(cost.created_at)}</p>
+                <p className="mt-1 font-medium text-gray-900 break-words">{cost.reason}</p>
+              </div>
+              <p className="shrink-0 font-bold text-red-600">{formatETB(cost.amount)}</p>
+            </div>
+            {isAdmin && (
+              <div className="mt-3 pt-3 border-t flex items-center justify-between gap-3">
+                <p className="text-xs text-gray-500 truncate">
+                  <span className="font-semibold">By:</span> {cost.user_email || 'Unknown'}
+                </p>
+                <button
+                  onClick={() => askDelete(cost.id)}
+                  className="shrink-0 p-2 -m-2 text-red-500"
+                  aria-label="Delete expense"
+                >
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
       </div>
 
+      {/* Tablet / desktop: table */}
+      <div className="hidden md:block bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-gray-50 border-b">
+              <tr>
+                <th className="px-4 lg:px-6 py-4 font-semibold whitespace-nowrap">Date</th>
+                <th className="px-4 lg:px-6 py-4 font-semibold">Reason / Description</th>
+                {isAdmin && <th className="px-4 lg:px-6 py-4 font-semibold whitespace-nowrap">Registered By (Staff)</th>}
+                <th className="px-4 lg:px-6 py-4 font-semibold text-right">Amount</th>
+                {isAdmin && <th className="px-4 lg:px-6 py-4 text-right">Actions</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {costs.length === 0 && (
+                <tr>
+                  <td colSpan={isAdmin ? 5 : 3} className="px-6 py-10 text-center text-gray-500">
+                    No expenses recorded yet.
+                  </td>
+                </tr>
+              )}
+              {costs.map(cost => (
+                <tr key={cost.id} className="hover:bg-gray-50">
+                  <td className="px-4 lg:px-6 py-4 whitespace-nowrap">{formatDate(cost.created_at)}</td>
+                  <td className="px-4 lg:px-6 py-4 font-medium text-gray-900 break-words max-w-xs lg:max-w-md">{cost.reason}</td>
+                  {isAdmin && <td className="px-4 lg:px-6 py-4 text-gray-500 break-all">{cost.user_email || 'Unknown'}</td>}
+                  <td className="px-4 lg:px-6 py-4 text-right font-bold text-red-600 whitespace-nowrap">{formatETB(cost.amount)}</td>
+                  {isAdmin && (
+                    <td className="px-4 lg:px-6 py-4 text-right">
+                      <button onClick={() => askDelete(cost.id)} className="text-red-500" aria-label="Delete expense">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add expense modal (bottom sheet on mobile, centered dialog on larger screens) */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 border-b bg-gray-50 flex justify-between">
-              <h3 className="font-bold flex items-center"><Wallet className="w-5 h-5 mr-2 text-brand"/> Log Daily Expense</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 text-xl">&times;</button>
+        <div
+          className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4"
+          onClick={closeModal}
+        >
+          <div
+            className="bg-white shadow-xl w-full sm:max-w-md rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[92vh] flex flex-col"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-4 sm:px-6 py-4 border-b bg-gray-50 flex items-center justify-between shrink-0">
+              <h3 className="font-bold flex items-center">
+                <Wallet className="w-5 h-5 mr-2 text-brand" />
+                {step === 'form' ? 'Log Daily Expense' : 'Confirm Expense'}
+              </h3>
+              <button
+                onClick={closeModal}
+                disabled={isSubmitting}
+                className="text-gray-400 text-2xl leading-none px-2"
+                aria-label="Close"
+              >
+                &times;
+              </button>
             </div>
-            <form onSubmit={handleAdd} className="p-6 space-y-4">
-              {error && <div className="p-3 bg-red-50 text-red-500 text-sm rounded-lg">{error}</div>}
-              <div>
-                <label className="block text-sm font-medium mb-1">Expense Amount (ETB) *</label>
-                <input required name="amount" type="number" step="0.01" min="1" placeholder="e.g. 150.00" className="w-full p-2.5 border rounded-lg outline-none focus:ring-brand" />
+
+            {step === 'form' ? (
+              <form onSubmit={handleReview} className="p-4 sm:p-6 space-y-4 overflow-y-auto">
+                {error && <div className="p-3 bg-red-50 text-red-500 text-sm rounded-lg">{error}</div>}
+                <div>
+                  <label className="block text-sm font-medium mb-1">Expense Amount (ETB) *</label>
+                  <input
+                    required
+                    name="amount"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="1"
+                    value={amount}
+                    onChange={e => setAmount(e.target.value)}
+                    placeholder="e.g. 150.00"
+                    className="w-full p-3 sm:p-2.5 text-base sm:text-sm border rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Reason / Description *</label>
+                  <textarea
+                    required
+                    name="reason"
+                    rows={3}
+                    value={reason}
+                    onChange={e => setReason(e.target.value)}
+                    placeholder="e.g. Transport for delivery, lunch, etc."
+                    className="w-full p-3 sm:p-2.5 text-base sm:text-sm border rounded-lg outline-none focus:ring-2 focus:ring-brand resize-none"
+                  ></textarea>
+                </div>
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-4 border-t">
+                  <button type="button" onClick={closeModal} className="px-4 py-3 sm:py-2 text-gray-700 rounded-lg border sm:border-0">
+                    Cancel
+                  </button>
+                  <button type="submit" className="px-4 py-3 sm:py-2 bg-brand text-white rounded-lg font-medium">
+                    Save Expense
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
+                <div className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                  <p>Please check the amount carefully. Are you sure you want to record this expense?</p>
+                </div>
+
+                <div className="text-center py-2">
+                  <p className="text-xs text-gray-500 font-semibold uppercase">Expense Amount</p>
+                  <p className="text-3xl sm:text-4xl font-bold text-red-600 mt-1 break-words">
+                    {formatETB(parsedAmount)}
+                  </p>
+                </div>
+
+                <div className="bg-gray-50 border rounded-lg p-3">
+                  <p className="text-xs text-gray-500 font-semibold uppercase">Reason</p>
+                  <p className="text-sm text-gray-900 mt-1 break-words whitespace-pre-wrap">{reason.trim()}</p>
+                </div>
+
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-4 border-t">
+                  <button
+                    type="button"
+                    onClick={() => setStep('form')}
+                    disabled={isSubmitting}
+                    className="px-4 py-3 sm:py-2 text-gray-700 rounded-lg border flex items-center justify-center"
+                  >
+                    <ArrowLeft className="w-4 h-4 mr-2" /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmSave}
+                    disabled={isSubmitting}
+                    className="px-4 py-3 sm:py-2 bg-brand text-white rounded-lg font-medium flex items-center justify-center disabled:opacity-60"
+                  >
+                    <Check className="w-4 h-4 mr-2" />
+                    {isSubmitting ? 'Saving...' : `Yes, Save ${formatETB(parsedAmount)}`}
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Reason / Description *</label>
-                <textarea required name="reason" rows={3} placeholder="e.g. Transport for delivery, lunch, etc." className="w-full p-2.5 border rounded-lg outline-none focus:ring-brand resize-none"></textarea>
-              </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-gray-700">Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-brand text-white rounded-lg">Save Expense</button>
-              </div>
-            </form>
+            )}
           </div>
         </div>
       )}
