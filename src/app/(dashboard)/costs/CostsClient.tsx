@@ -1,4 +1,4 @@
-// src/app/(dashboard)/costs/CostsClient.tsx
+// src/app/(dashboard)/costs/CostsClient.tsx, i have make the repo public
 'use client'
 
 import { useEffect, useState } from 'react'
