@@ -1,7 +1,7 @@
-// src/app/(dashboard)/costs/CostsClient.tsx, i have make the repo public
+// src/app/(dashboard)/costs/CostsClient.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { DailyCost } from '@/types/database'
 import { formatETB, formatDate } from '@/utils/formatters'
@@ -11,16 +11,33 @@ import { addCost, deleteCost } from './actions'
 
 type Step = 'form' | 'confirm'
 
+// The reasons offered in the dropdown. The chosen reason is saved as plain text in
+// daily_costs.reason, exactly like before, so no database change is needed.
+// "Others" lets the user type any other reason; it is saved as the typed text.
+const PRESET_REASONS = ['ተመላሽ', 'ለባጃጅ', 'ለጀሪካ'] as const
+const OTHER = 'OTHER'
+
+type CostFilter = 'ALL' | (typeof PRESET_REASONS)[number] | typeof OTHER
+
+// Which filter bucket a saved expense belongs to: one of the presets (exact match),
+// otherwise "Others" (this also covers all older, free-typed expenses).
+const costTypeOf = (c: DailyCost): CostFilter => {
+  const reason = (c.reason ?? '').trim()
+  return (PRESET_REASONS as readonly string[]).includes(reason) ? (reason as CostFilter) : OTHER
+}
+
 export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: DailyCost[], isAdmin: boolean }) {
   const router = useRouter()
   const [costs, setCosts] = useState<DailyCost[]>(initialCosts)
   const [pageError, setPageError] = useState('')
+  const [filter, setFilter] = useState<CostFilter>('ALL')
 
   // Add-expense modal state
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [step, setStep] = useState<Step>('form')
   const [amount, setAmount] = useState('')
-  const [reason, setReason] = useState('')
+  const [reasonType, setReasonType] = useState('') // '' | a preset | OTHER
+  const [otherReason, setOtherReason] = useState('') // typed text when reasonType is OTHER
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -34,10 +51,12 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
   }, [initialCosts])
 
   const parsedAmount = parseFloat(amount)
+  const finalReason = reasonType === OTHER ? otherReason.trim() : reasonType
 
   const openModal = () => {
     setAmount('')
-    setReason('')
+    setReasonType('')
+    setOtherReason('')
     setError('')
     setStep('form')
     setIsModalOpen(true)
@@ -57,8 +76,12 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
       setError('Please enter a valid amount of at least 1 ETB.')
       return
     }
-    if (!reason.trim()) {
-      setError('Please enter a reason / description.')
+    if (!reasonType) {
+      setError('Please select a reason.')
+      return
+    }
+    if (!finalReason) {
+      setError('Please type the reason / description.')
       return
     }
     setError('')
@@ -72,7 +95,7 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
     try {
       const formData = new FormData()
       formData.set('amount', parsedAmount.toFixed(2))
-      formData.set('reason', reason.trim())
+      formData.set('reason', finalReason)
 
       const result = await addCost(formData)
       if (result.error) {
@@ -110,7 +133,28 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
     setItemToDelete(null)
   }
 
-  const totalCosts = costs.reduce((sum, c) => sum + Number(c.amount), 0)
+  const visibleCosts = useMemo(
+    () => (filter === 'ALL' ? costs : costs.filter(c => costTypeOf(c) === filter)),
+    [costs, filter],
+  )
+
+  const filterCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: costs.length, [OTHER]: 0 }
+    PRESET_REASONS.forEach(r => { counts[r] = 0 })
+    costs.forEach(c => { counts[costTypeOf(c)] += 1 })
+    return counts
+  }, [costs])
+
+  const filterChips: { key: CostFilter; label: string }[] = [
+    { key: 'ALL', label: 'All' },
+    ...PRESET_REASONS.map(r => ({ key: r as CostFilter, label: r })),
+    { key: OTHER, label: 'Others' },
+  ]
+
+  const totalCosts = visibleCosts.reduce((sum, c) => sum + Number(c.amount), 0)
+  const totalLabel =
+    filter === 'ALL' ? 'Total Expenses Recorded' : `Total · ${filter === OTHER ? 'Others' : filter}`
+  const emptyMessage = costs.length === 0 ? 'No expenses recorded yet.' : 'No expenses match this filter.'
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -131,7 +175,7 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
       {/* Summary bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-white p-4 rounded-xl border shadow-sm">
         <div>
-          <p className="text-xs text-gray-500 font-semibold uppercase">Total Expenses Recorded</p>
+          <p className="text-xs text-gray-500 font-semibold uppercase">{totalLabel}</p>
           <p className="text-xl sm:text-2xl font-bold text-red-600 break-words">{formatETB(totalCosts)}</p>
         </div>
         <button
@@ -142,14 +186,35 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
         </button>
       </div>
 
+      {/* Filter by expense type (managers / admins) */}
+      {isAdmin && (
+        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter expenses by type">
+          {filterChips.map(chip => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setFilter(chip.key)}
+              aria-pressed={filter === chip.key}
+              className={`shrink-0 whitespace-nowrap px-3 py-2 rounded-full text-xs font-bold border transition-colors ${
+                filter === chip.key
+                  ? 'bg-brand text-white border-brand'
+                  : 'bg-white text-gray-600 border-gray-200 hover:border-brand hover:text-brand'
+              }`}
+            >
+              {chip.label} <span className="opacity-70">{filterCounts[chip.key]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Mobile: card list */}
       <div className="md:hidden space-y-3">
-        {costs.length === 0 && (
+        {visibleCosts.length === 0 && (
           <div className="bg-white rounded-xl border shadow-sm p-8 text-center text-sm text-gray-500">
-            No expenses recorded yet.
+            {emptyMessage}
           </div>
         )}
-        {costs.map(cost => (
+        {visibleCosts.map(cost => (
           <div key={cost.id} className="bg-white rounded-xl border shadow-sm p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -190,14 +255,14 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {costs.length === 0 && (
+              {visibleCosts.length === 0 && (
                 <tr>
                   <td colSpan={isAdmin ? 5 : 3} className="px-6 py-10 text-center text-gray-500">
-                    No expenses recorded yet.
+                    {emptyMessage}
                   </td>
                 </tr>
               )}
-              {costs.map(cost => (
+              {visibleCosts.map(cost => (
                 <tr key={cost.id} className="hover:bg-gray-50">
                   <td className="px-4 lg:px-6 py-4 whitespace-nowrap">{formatDate(cost.created_at)}</td>
                   <td className="px-4 lg:px-6 py-4 font-medium text-gray-900 break-words max-w-xs lg:max-w-md">{cost.reason}</td>
@@ -261,16 +326,33 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">Reason / Description *</label>
-                  <textarea
+                  <label htmlFor="cost-reason-type" className="block text-sm font-medium mb-1">Reason / Description *</label>
+                  <select
+                    id="cost-reason-type"
                     required
-                    name="reason"
-                    rows={3}
-                    value={reason}
-                    onChange={e => setReason(e.target.value)}
-                    placeholder="e.g. Transport for delivery, lunch, etc."
-                    className="w-full p-3 sm:p-2.5 text-base sm:text-sm border rounded-lg outline-none focus:ring-2 focus:ring-brand resize-none"
-                  ></textarea>
+                    name="reasonType"
+                    value={reasonType}
+                    onChange={e => setReasonType(e.target.value)}
+                    className="w-full p-3 sm:p-2.5 text-base sm:text-sm border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-white"
+                  >
+                    <option value="">Select a reason…</option>
+                    {PRESET_REASONS.map(r => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                    <option value={OTHER}>Others (type it manually)</option>
+                  </select>
+                  {reasonType === OTHER && (
+                    <textarea
+                      required
+                      autoFocus
+                      name="reason"
+                      rows={3}
+                      value={otherReason}
+                      onChange={e => setOtherReason(e.target.value)}
+                      placeholder="Type the reason, e.g. lunch, repair, etc."
+                      className="mt-2 w-full p-3 sm:p-2.5 text-base sm:text-sm border rounded-lg outline-none focus:ring-2 focus:ring-brand resize-none"
+                    ></textarea>
+                  )}
                 </div>
                 <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-4 border-t">
                   <button type="button" onClick={closeModal} className="px-4 py-3 sm:py-2 text-gray-700 rounded-lg border sm:border-0">
@@ -297,7 +379,7 @@ export default function CostsClient({ initialCosts, isAdmin }: { initialCosts: D
 
                 <div className="bg-gray-50 border rounded-lg p-3">
                   <p className="text-xs text-gray-500 font-semibold uppercase">Reason</p>
-                  <p className="text-sm text-gray-900 mt-1 break-words whitespace-pre-wrap">{reason.trim()}</p>
+                  <p className="text-sm text-gray-900 mt-1 break-words whitespace-pre-wrap">{finalReason}</p>
                 </div>
 
                 <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-4 border-t">

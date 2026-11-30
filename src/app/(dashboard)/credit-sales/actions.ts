@@ -2,54 +2,69 @@
 'use server'
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { CREDIT_SALE_COLUMNS, normalizeSales, owedAmount, settlementPatch } from './creditHelpers'
+import { round2, type CreditPaymentResult } from './creditHelpers'
 
-export async function markSaleAsPaid(saleId: string) {
+export interface RecordPaymentInput {
+  saleId: string
+  /** The amount the screen showed as owed. The database refuses if it no longer matches
+   *  (double click, or someone else already received a payment on this sale). */
+  expectedOwed: number
+  cashAmount: number
+  transferAmount: number
+  /** Required when transferAmount > 0. */
+  bankAccountId: string | null
+}
+
+const isMoney = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
+
+/**
+ * Receive a payment on a credit sale: full or part, in cash, by transfer, or both.
+ * The whole job (check, lock, update the sale, write the payment record) happens
+ * in ONE database function, record_credit_payment, so it is all-or-nothing.
+ */
+export async function recordCreditPayment(
+  input: RecordPaymentInput,
+): Promise<{ error?: string; success?: boolean; result?: CreditPaymentResult }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  const { data: rows, error: fetchError } = await supabase
-    .from('sales')
-    .select(CREDIT_SALE_COLUMNS)
-    .eq('id', saleId)
-    .limit(1)
+  // Never trust the browser: re-check the numbers here before touching the database.
+  if (!input || typeof input.saleId !== 'string' || input.saleId === '') return { error: 'Missing sale.' }
+  if (!isMoney(input.expectedOwed) || !isMoney(input.cashAmount) || !isMoney(input.transferAmount)) {
+    return { error: 'Invalid amount.' }
+  }
+  const cash = round2(input.cashAmount)
+  const transfer = round2(input.transferAmount)
+  if (cash + transfer <= 0) return { error: 'Enter an amount greater than 0.' }
+  if (transfer > 0 && !input.bankAccountId) return { error: 'Select the bank account that received the transfer.' }
 
-  if (fetchError) return { error: fetchError.message }
-  const sale = normalizeSales(rows)[0]
-  if (!sale) return { error: 'Sale not found. It may have been deleted.' }
-  if ((sale.payment_status ?? '').toUpperCase() !== 'UNPAID') {
-    return { error: 'This sale is already settled.' }
+  const { data, error } = await supabase.rpc('record_credit_payment', {
+    p_sale_id: input.saleId,
+    p_expected_owed: round2(input.expectedOwed),
+    p_cash: cash,
+    p_transfer: transfer,
+    p_bank_account_id: transfer > 0 ? input.bankAccountId : null,
+  })
+
+  if (error) {
+    // P0001 = a message raised on purpose by the function (already written for the user).
+    if (error.code === 'P0001') return { error: error.message }
+    if (error.code === 'PGRST202' || error.code === '42883') {
+      return {
+        error:
+          'The payment function is not installed in the database yet. Run 01_credit_payments_migration.sql in the Supabase SQL editor.',
+      }
+    }
+    if (error.code === '42501') {
+      return { error: 'The database refused this change (permission). Check the row-level security rules on "sales" and "sale_payments".' }
+    }
+    return { error: `Database error: ${error.message}` }
   }
 
-  const patch = settlementPatch(sale)
-
-  // Only update a sale that is STILL in the state we just read (same stored
-  // payment_status value), so a double click or two people settling the same sale
-  // can never add the cash twice.
-  const { data: updated, error } = await supabase
-    .from('sales')
-    .update(patch)
-    .eq('id', saleId)
-    .eq('payment_status', sale.payment_status as string)
-    .select('id')
-
-  if (error) return { error: `Database error: ${error.message}` }
-
-  if (!updated || updated.length === 0) {
-    // Nothing changed and no error. Find out why instead of guessing.
-    const { data: again } = await supabase.from('sales').select('payment_status').eq('id', saleId).limit(1)
-    const nowStatus = ((again?.[0] as { payment_status?: string } | undefined)?.payment_status ?? '').toUpperCase()
-    if (again && again.length > 0 && nowStatus !== 'UNPAID') {
-      return { error: 'This sale was just settled by someone else. Refresh the page.' }
-    }
-    return {
-      error:
-        'The database refused the update (no row was changed). This is almost always a row-level security rule on the "sales" table that does not allow UPDATE for your role. Run check_sales_policies.sql in Supabase and send me the result.',
-    }
-  }
+  if (!data || typeof data !== 'object') return { error: 'Unexpected response from the database.' }
 
   revalidatePath('/credit-sales')
   revalidatePath('/sold-items')
-  return { success: true, settled: owedAmount(sale) }
+  return { success: true, result: data as CreditPaymentResult }
 }

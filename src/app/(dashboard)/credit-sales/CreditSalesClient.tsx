@@ -3,9 +3,15 @@
 import { useMemo, useState } from 'react'
 import { formatETB, formatDate } from '@/utils/formatters'
 import { CheckCircle, AlertCircle, Calendar, Search, X } from 'lucide-react'
-import ConfirmModal from '@/components/ConfirmModal'
-import { markSaleAsPaid } from './actions'
-import { type CreditSale, creditPortion, owedAmount, paidUpfront, settlementPatch } from './creditHelpers'
+import ReceivePaymentModal from "./ReceivePaymentModal"
+import {
+  type BankOption,
+  type CreditPaymentResult,
+  type CreditSale,
+  creditPortion,
+  owedAmount,
+  paidUpfront,
+} from './creditHelpers'
 
 type Filter = 'all' | 'unpaid' | 'settled'
 
@@ -17,7 +23,12 @@ const isUnpaid = (s: CreditSale) => (s.payment_status ?? '').toUpperCase() === '
 function paymentLabel(sale: CreditSale) {
   const method = (sale.payment_method ?? '').toUpperCase()
   const unpaid = isUnpaid(sale)
-  if (method === 'CREDIT') return { text: 'FULL CREDIT', cls: 'bg-red-100 text-red-800 border-red-200' }
+  if (method === 'CREDIT') {
+    // A credit sale that already received a payment is no longer "full" credit.
+    return unpaid && paidUpfront(sale) > 0
+      ? { text: 'PARTIAL CREDIT', cls: 'bg-orange-100 text-orange-800 border-orange-200' }
+      : { text: 'FULL CREDIT', cls: 'bg-red-100 text-red-800 border-red-200' }
+  }
   if (unpaid && method !== 'PARTIAL_CREDIT' && paidUpfront(sale) > 0 && creditPortion(sale) > 0) {
     return { text: 'MIXED CREDIT', cls: 'bg-purple-100 text-purple-800 border-purple-200' }
   }
@@ -30,7 +41,13 @@ function paymentLabel(sale: CreditSale) {
   }
 }
 
-export default function CreditSalesClient({ initialSales }: { initialSales: CreditSale[] }) {
+export default function CreditSalesClient({
+  initialSales,
+  bankAccounts,
+}: {
+  initialSales: CreditSale[]
+  bankAccounts: BankOption[]
+}) {
   // Unpaid first (newest first inside each group). Settled rows stay where they
   // are until the page is reloaded, so nothing jumps around while you work.
   const [sales, setSales] = useState<CreditSale[]>(() =>
@@ -38,9 +55,8 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
   )
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
-  const [saleToSettle, setSaleToSettle] = useState<CreditSale | null>(null)
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [error, setError] = useState('')
+  const [saleToPay, setSaleToPay] = useState<CreditSale | null>(null)
+  const [notice, setNotice] = useState('')
 
   const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in the user's own time zone
   const isOverdue = (s: CreditSale) => isUnpaid(s) && !!s.due_date && s.due_date < today
@@ -67,21 +83,31 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
     })
   }, [sales, filter, search])
 
-  const handleSettle = async () => {
-    if (!saleToSettle) return
-    setIsProcessing(true)
-    setError('')
-    const sale = saleToSettle
-    const result = await markSaleAsPaid(sale.id)
-
-    if (result.error) {
-      setError(result.error)
-    } else {
-      const patch = settlementPatch(sale)
-      setSales((prev) => prev.map((s) => (s.id === sale.id ? { ...s, ...patch } : s)))
-    }
-    setIsProcessing(false)
-    setSaleToSettle(null)
+  // The database already did the work and returned the sale's new numbers:
+  // just show them (no second copy of the money rules in the browser).
+  const handlePaid = (saleId: string, r: CreditPaymentResult) => {
+    const sale = sales.find((s) => s.id === saleId)
+    setSales((prev) =>
+      prev.map((s) =>
+        s.id === saleId
+          ? {
+              ...s,
+              payment_status: r.payment_status,
+              payment_method: r.payment_method,
+              cash_amount: r.cash_amount,
+              transfer_amount: r.transfer_amount,
+              credit_amount: r.credit_amount,
+            }
+          : s,
+      ),
+    )
+    const who = sale?.customers?.name || 'the customer'
+    setNotice(
+      r.settled
+        ? `Received ${formatETB(r.paid)} from ${who}. The sale is fully paid.`
+        : `Received ${formatETB(r.paid)} from ${who}. ${formatETB(r.remaining)} is still owed.`,
+    )
+    setSaleToPay(null)
   }
 
   const chips: { key: Filter; label: string; count: number }[] = [
@@ -92,20 +118,15 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
 
   return (
     <div className="space-y-6">
-      <ConfirmModal
-        isOpen={!!saleToSettle}
-        title="Mark as Paid?"
-        message={
-          saleToSettle
-            ? `${saleToSettle.customers?.name || 'This customer'} pays the remaining ${formatETB(owedAmount(saleToSettle))}. The sale will be marked PAID and this amount recorded as cash received.`
-            : ''
-        }
-        confirmText="Yes, Mark Paid"
-        type="success"
-        isLoading={isProcessing}
-        onConfirm={handleSettle}
-        onCancel={() => setSaleToSettle(null)}
-      />
+      {saleToPay && (
+        <ReceivePaymentModal
+          key={saleToPay.id}
+          sale={saleToPay}
+          banks={bankAccounts}
+          onClose={() => setSaleToPay(null)}
+          onPaid={handlePaid}
+        />
+      )}
 
       <div className="bg-red-50 border border-red-100 p-6 rounded-xl flex justify-between items-center gap-4">
         <div>
@@ -119,10 +140,10 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
         <AlertCircle className="w-10 h-10 text-red-300 shrink-0" />
       </div>
 
-      {error && (
-        <div role="alert" className="flex items-start justify-between gap-3 bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg p-3">
-          <span>{error}</span>
-          <button onClick={() => setError('')} aria-label="Dismiss" className="shrink-0 text-red-400 hover:text-red-600">
+      {notice && (
+        <div role="status" className="flex items-start justify-between gap-3 bg-emerald-50 border border-emerald-100 text-emerald-800 text-sm rounded-lg p-3">
+          <span>{notice}</span>
+          <button onClick={() => setNotice('')} aria-label="Dismiss" className="shrink-0 text-emerald-500 hover:text-emerald-700">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -209,7 +230,7 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
                       <p className="font-semibold text-gray-900">{formatETB(Number(sale.total_amount))}</p>
                       {unpaid && upfront > 0 && (
                         <p className="text-xs text-emerald-600">
-                          Paid now {formatETB(upfront)}
+                          Paid so far {formatETB(upfront)}
                           {Number(sale.cash_amount) > 0 && Number(sale.transfer_amount) > 0 && (
                             <> (cash {formatETB(Number(sale.cash_amount ?? 0))} + transfer {formatETB(Number(sale.transfer_amount ?? 0))})</>
                           )}
@@ -222,7 +243,7 @@ export default function CreditSalesClient({ initialSales }: { initialSales: Cred
                     <td className="px-6 py-4 text-right">
                       {unpaid ? (
                         <button
-                          onClick={() => setSaleToSettle(sale)}
+                          onClick={() => setSaleToPay(sale)}
                           className="bg-emerald-100 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg font-bold text-xs transition-colors flex items-center ml-auto"
                         >
                           <CheckCircle className="w-4 h-4 mr-1" /> Mark Paid

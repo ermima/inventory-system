@@ -2,7 +2,12 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import CreditSalesClient from './CreditSalesClient'
-import { CREDIT_SALE_COLUMNS, CREDIT_SALES_FILTER, normalizeSales } from './creditHelpers'
+import {
+  CREDIT_SALE_COLUMNS,
+  CREDIT_SALES_FILTER,
+  normalizeSales,
+  type BankOption,
+} from './creditHelpers'
 
 export const revalidate = 0
 
@@ -12,19 +17,27 @@ export default async function CreditSalesPage() {
   if (!user) redirect('/login')
 
   // Every sale with a credit part: fully on credit, partly paid (mixed), or any
-  // sale still unpaid. Not only payment_method = 'CREDIT'.
-  const { data: creditSales, error } = await supabase
-    .from('sales')
-    .select(CREDIT_SALE_COLUMNS)
-    .or(CREDIT_SALES_FILTER)
-    .order('created_at', { ascending: false })
+  // sale still unpaid. Not only payment_method = 'CREDIT'. Banks are needed so a
+  // customer's transfer can be recorded against the account that received it.
+  const [salesRes, banksRes] = await Promise.all([
+    supabase
+      .from('sales')
+      .select(CREDIT_SALE_COLUMNS)
+      .or(CREDIT_SALES_FILTER)
+      .order('created_at', { ascending: false }),
+    supabase.from('bank_accounts').select('id, bank_name').order('bank_name'),
+  ])
+
+  const error = salesRes.error
+  const banksError = banksRes.error
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Customer Credit Sales</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Sales bought fully or partly on credit. Mark a debt as settled when the customer pays.
+          Sales bought fully or partly on credit. Record each payment when the customer pays: all of it or
+          part of it, in cash, by transfer, or both.
         </p>
       </div>
 
@@ -34,7 +47,16 @@ export default async function CreditSalesPage() {
         </div>
       )}
 
-      <CreditSalesClient initialSales={normalizeSales(creditSales)} />
+      {banksError && (
+        <div role="alert" className="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-lg p-3">
+          Could not load bank accounts, so transfer payments cannot be recorded right now: {banksError.message}
+        </div>
+      )}
+
+      <CreditSalesClient
+        initialSales={normalizeSales(salesRes.data)}
+        bankAccounts={(banksRes.data ?? []) as BankOption[]}
+      />
     </div>
   )
 }
