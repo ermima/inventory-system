@@ -31,8 +31,21 @@ export async function middleware(request: NextRequest) {
   // when the project uses signed tokens), which makes every click noticeably faster.
   const user = await getAuthUser(supabase)
 
+  const path = request.nextUrl.pathname
+
+  // The public website. A visitor who is not signed in sees it at "/" (the address of the
+  // dashboard is unchanged for staff who are signed in). It is also reachable at /site.
+  if (!user && path === '/') {
+    const url = request.nextUrl.clone()
+    url.pathname = '/site'
+    const rewritten = NextResponse.rewrite(url)
+    supabaseResponse.cookies.getAll().forEach((c) => rewritten.cookies.set(c))
+    return rewritten
+  }
+  const isPublicPage = path === '/site' || path.startsWith('/site/') || path === '/robots.txt' || path === '/sitemap.xml'
+
   // If user is not signed in and trying to access a private route, redirect to login
-  if (!user && !request.nextUrl.pathname.startsWith('/login')) {
+  if (!user && !path.startsWith('/login') && !isPublicPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)

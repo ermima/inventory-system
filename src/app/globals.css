@@ -5,6 +5,15 @@
   --color-brand: #ed9a51;
   --color-brand-hover: #d8823b;
   --color-brand-light: #fef5ed;
+
+  /* Public website palette (taken from the Sunshine logo). The inventory keeps using "brand". */
+  --color-sun-navy: #00407f;
+  --color-sun-navy-dark: #002a55;
+  --color-sun-blue: #0a78c8;
+  --color-sun-sky: #eaf4fc;
+  --color-sun-green: #1b8f2e;
+  --color-sun-yellow: #f8b800;
+  --color-sun-ink: #0f2742;
 }
 
 @layer base {

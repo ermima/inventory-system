@@ -1,19 +1,22 @@
 // src/app/(dashboard)/settings/page.tsx
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Palette, ScrollText, DatabaseBackup } from 'lucide-react'
+import { Palette, ScrollText, DatabaseBackup, Globe } from 'lucide-react'
 import { requireSettingsAccess } from '@/lib/access'
 import { getAppSettings } from '@/lib/settings'
+import { getSiteContentFresh } from '@/lib/siteData'
 import { createAdminClient } from '@/utils/supabase/admin'
 import BrandingForm from './BrandingForm'
 import BackupForm, { type BackupRun } from './BackupForm'
 import LogsPanel from './LogsPanel'
+import WebsiteForm from './WebsiteForm'
 
 export const revalidate = 0
 
-type Tab = 'branding' | 'logs' | 'backup'
+type Tab = 'branding' | 'website' | 'logs' | 'backup'
 const TABS: { key: Tab; label: string; icon: typeof Palette }[] = [
   { key: 'branding', label: 'Branding', icon: Palette },
+  { key: 'website', label: 'Website', icon: Globe },
   { key: 'logs', label: 'Activity Log', icon: ScrollText },
   { key: 'backup', label: 'Backup', icon: DatabaseBackup },
 ]
@@ -27,8 +30,10 @@ export default async function SettingsPage({
   if (!access.ok) redirect('/')
 
   const sp = await searchParams
-  const tab: Tab = sp.tab === 'logs' || sp.tab === 'backup' ? sp.tab : 'branding'
+  const tab: Tab = sp.tab === 'logs' || sp.tab === 'backup' || sp.tab === 'website' ? sp.tab : 'branding'
   const settings = await getAppSettings()
+
+  const site = tab === 'website' ? await getSiteContentFresh() : null
 
   let backupRuns: BackupRun[] = []
   let hasPassword = false
@@ -46,7 +51,7 @@ export default async function SettingsPage({
     <div className="space-y-6 max-w-5xl">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-        <p className="text-sm text-gray-500 mt-1">Company branding, activity log and backups.</p>
+        <p className="text-sm text-gray-500 mt-1">Branding, public website, activity log and backups.</p>
       </div>
 
       <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Settings sections">
@@ -68,6 +73,7 @@ export default async function SettingsPage({
       </nav>
 
       {tab === 'branding' && <BrandingForm settings={settings} />}
+      {tab === 'website' && site && <WebsiteForm initial={site.content} available={site.available} />}
       {tab === 'logs' && <LogsPanel retentionDays={settings.log_retention_days} page={sp.page} q={sp.q} cat={sp.cat} />}
       {tab === 'backup' && <BackupForm settings={settings} hasPassword={hasPassword} runs={backupRuns} />}
     </div>

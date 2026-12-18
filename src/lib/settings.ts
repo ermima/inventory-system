@@ -11,7 +11,13 @@ import { DEFAULT_SETTINGS, type AppSettings, type Branding } from './branding'
  */
 export const getAppSettings = cache(async (): Promise<AppSettings> => {
   try {
-    const { data, error } = await createAdminClient().from('app_settings').select('*').eq('id', 1).maybeSingle()
+    const { data, error } = await createAdminClient()
+      .from('app_settings')
+      .select('*')
+      .eq('id', 1)
+      .abortSignal(AbortSignal.timeout(4000))
+      .retry(false)
+      .maybeSingle()
     if (error || !data) return DEFAULT_SETTINGS
     return { ...DEFAULT_SETTINGS, ...(data as Partial<AppSettings>) }
   } catch {

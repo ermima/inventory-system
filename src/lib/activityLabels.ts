@@ -51,6 +51,7 @@ const ACTION_LABELS: Record<string, string> = {
   'user.delete': 'User deleted',
   'settings.branding': 'Branding changed',
   'settings.image': 'Picture changed',
+  'settings.website': 'Website changed',
   'settings.logs': 'Log settings changed',
   'settings.backup': 'Backup settings changed',
   'backup.download': 'Backup downloaded',
