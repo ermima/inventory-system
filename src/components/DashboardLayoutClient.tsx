@@ -5,15 +5,17 @@ import { useState } from 'react'
 import Sidebar from './Sidebar'
 import { UserRole } from '@/types/database'
 import { Menu } from 'lucide-react'
+import type { Branding } from '@/lib/branding'
 
 interface Props {
   children: React.ReactNode;
   role: UserRole;
   userEmail: string;
   userInitial: string;
+  branding: Branding;
 }
 
-export default function DashboardLayoutClient({ children, role, userEmail, userInitial }: Props) {
+export default function DashboardLayoutClient({ children, role, userEmail, userInitial, branding }: Props) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   return (
@@ -23,6 +25,7 @@ export default function DashboardLayoutClient({ children, role, userEmail, userI
         role={role} 
         userEmail={userEmail} 
         userInitial={userInitial} 
+        branding={branding}
         isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
       />

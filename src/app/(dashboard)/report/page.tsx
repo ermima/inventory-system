@@ -1,5 +1,6 @@
 // src/app/(dashboard)/report/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import { fetchAllRows } from '@/utils/supabase/fetchAll'
 import ReportClient from './ReportClient'
@@ -9,7 +10,7 @@ export const revalidate = 0
 export default async function ReportPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   // Security check: Only Admin and Manager should see deep financial reports

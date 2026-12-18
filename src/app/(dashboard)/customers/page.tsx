@@ -1,5 +1,6 @@
 // src/app/(dashboard)/customers/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import CustomersClient from './CustomersClient'
 import { fetchAllRows } from '@/utils/supabase/fetchAll'
@@ -10,7 +11,7 @@ export default async function CustomersPage() {
   const supabase = await createClient()
 
   // 1. Authenticate user
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   // 2. Get User Role

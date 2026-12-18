@@ -3,20 +3,22 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useState } from 'react'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { UserRole } from '@/types/database'
+import type { Branding } from '@/lib/branding'
 import type { LucideIcon } from 'lucide-react'
 import {
   Package, Store, FileText, ShoppingBag, Tag,
-  Landmark, Users, UsersRound, TrendingUp, LayoutDashboard, X, Shield, Boxes, Wallet,BookUser
+  Landmark, Users, UsersRound, TrendingUp, LayoutDashboard, X, Shield, Boxes, Wallet, BookUser, Settings
 } from 'lucide-react'
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-type MenuGroup = 'Main' | 'Inventory' | 'Admin'
+type MenuGroup = 'Main' | 'Inventory' | 'Admin' | 'System'
 
 interface MenuItem {
   name: string
@@ -42,9 +44,10 @@ const allMenuItems: MenuItem[] = [
   { name: 'Bank Info', href: '/bank', icon: Landmark, roles: ['ADMIN'], group: 'Admin' },
   { name: 'Creditors', href: '/creditors', icon: Users, roles: ['ADMIN'], group: 'Admin' },
   { name: 'Users', href: '/users', icon: Shield, roles: ['ADMIN'], group: 'Admin' },
+  { name: 'Settings', href: '/settings', icon: Settings, roles: ['ADMIN', 'MANAGER'], group: 'System' },
 ]
 
-const GROUP_ORDER: MenuGroup[] = ['Main', 'Inventory', 'Admin']
+const GROUP_ORDER: MenuGroup[] = ['Main', 'Inventory', 'Admin', 'System']
 
 interface SidebarProps {
   role: UserRole;
@@ -52,10 +55,16 @@ interface SidebarProps {
   userInitial: string;
   isMobileMenuOpen: boolean;
   setIsMobileMenuOpen: (val: boolean) => void;
+  branding: Branding;
 }
 
-export default function Sidebar({ role, userEmail, userInitial, isMobileMenuOpen, setIsMobileMenuOpen }: SidebarProps) {
+export default function Sidebar({ role, userEmail, userInitial, isMobileMenuOpen, setIsMobileMenuOpen, branding }: SidebarProps) {
   const pathname = usePathname()
+
+  // Highlight the clicked item at once, instead of waiting for the next page to arrive.
+  // It is only used while we are still on the page we clicked from.
+  const [clicked, setClicked] = useState<{ href: string; from: string } | null>(null)
+  const activePath = clicked && clicked.from === pathname ? clicked.href : pathname
   const menuItems = allMenuItems.filter(item => item.roles.includes(role))
 
   // Only split into labeled sections once a role actually has more than one
@@ -81,12 +90,17 @@ export default function Sidebar({ role, userEmail, userInitial, isMobileMenuOpen
       )}>
         <div className="h-16 flex items-center justify-between px-6 border-b border-gray-200">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
-              <Boxes className="h-5 w-5" />
-            </div>
+            {branding.sidebar_logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={branding.sidebar_logo_url} alt="" className="h-9 w-9 shrink-0 rounded-lg object-contain" />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
+                <Boxes className="h-5 w-5" />
+              </div>
+            )}
             <div className="min-w-0 leading-tight">
-              <p className="text-base font-bold text-gray-900 truncate">GARDA</p>
-              <p className="text-[11px] text-gray-500 truncate">Inventory</p>
+              <p className="text-base font-bold text-gray-900 truncate" title={branding.company_name}>{branding.company_name}</p>
+              {branding.company_subtitle && <p className="text-[11px] text-gray-500 truncate">{branding.company_subtitle}</p>}
             </div>
           </div>
           {/* Close button for mobile */}
@@ -106,14 +120,17 @@ export default function Sidebar({ role, userEmail, userInitial, isMobileMenuOpen
               )}
               <div className="space-y-1">
                 {items.map((item) => {
-                  const isActive = pathname === item.href
+                  const isActive = activePath === item.href
                   const Icon = item.icon
 
                   return (
                     <Link
                       key={item.name}
                       href={item.href}
-                      onClick={() => setIsMobileMenuOpen(false)} // Auto close menu on mobile when a link is clicked
+                      onClick={() => {
+                        setClicked({ href: item.href, from: pathname })
+                        setIsMobileMenuOpen(false) // Auto close menu on mobile when a link is clicked
+                      }}
                       className={cn(
                         "flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors group",
                         isActive 

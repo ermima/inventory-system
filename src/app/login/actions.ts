@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
+import { logActivity } from '@/lib/activity'
 
 type LoginState = { error?: string; email?: string }
 
@@ -38,8 +39,24 @@ export async function signInAction(
 
   try {
     const supabase = await createClient()
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) return { error: friendlyLoginError(error.message), email }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) {
+      // Never log the password: only who tried and why it failed.
+      logActivity({
+        action: 'auth.login_failed',
+        entity: 'auth',
+        summary: `Failed login attempt for ${email}`,
+        details: { email, reason: error.message },
+        actor: { email },
+      })
+      return { error: friendlyLoginError(error.message), email }
+    }
+    logActivity({
+      action: 'auth.login',
+      entity: 'auth',
+      summary: `${data.user?.email ?? email} logged in`,
+      actor: { id: data.user?.id, email: data.user?.email ?? email },
+    })
   } catch {
     return { error: 'Could not reach the server. Check your connection and try again.', email }
   }

@@ -1,5 +1,6 @@
 // src/app/(dashboard)/sold-items/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import SoldItemsClient from './SoldItemsClient'
 import { fetchAllRows } from '@/utils/supabase/fetchAll'
@@ -9,7 +10,7 @@ export const revalidate = 0 // Ensure this page always fetches fresh data
 export default async function SoldItemsPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   // Only used to show/hide the "Clear Sales" button.

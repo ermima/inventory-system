@@ -1,6 +1,7 @@
 // src/middleware.ts
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { getAuthUser } from '@/utils/supabase/auth'
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -26,7 +27,9 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  // getClaims() checks the login token on this server (no round trip to the auth server
+  // when the project uses signed tokens), which makes every click noticeably faster.
+  const user = await getAuthUser(supabase)
 
   // If user is not signed in and trying to access a private route, redirect to login
   if (!user && !request.nextUrl.pathname.startsWith('/login')) {
@@ -53,7 +56,8 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      * - auth/signout (signout route)
+     * - api/cron (called by the database schedule with its own secret token)
      */
-    '/((?!_next/static|_next/image|favicon.ico|auth/signout|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|auth/signout|api/cron|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

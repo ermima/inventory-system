@@ -14,7 +14,7 @@ type Step = 'form' | 'confirm'
 // The reasons offered in the dropdown. The chosen reason is saved as plain text in
 // daily_costs.reason, exactly like before, so no database change is needed.
 // "Others" lets the user type any other reason; it is saved as the typed text.
-const PRESET_REASONS = ['ተመላሽ', 'ለባጃጅ', 'ለጀሪካ'] as const
+const PRESET_REASONS = ['ተመላሽ', 'ለባጃጅ', 'ለጀሪካ', 'Zola', 'Solomon', 'Tg'] as const
 const OTHER = 'OTHER'
 
 type CostFilter = 'ALL' | (typeof PRESET_REASONS)[number] | typeof OTHER

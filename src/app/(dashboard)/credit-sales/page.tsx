@@ -1,5 +1,6 @@
 // src/app/(dashboard)/credit-sales/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import { fetchAllRows } from '@/utils/supabase/fetchAll'
 import CreditSalesClient from './CreditSalesClient'
@@ -14,7 +15,7 @@ export const revalidate = 0
 
 export default async function CreditSalesPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   // Every sale with a credit part: fully on credit, partly paid (mixed), or any

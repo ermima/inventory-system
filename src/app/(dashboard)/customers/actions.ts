@@ -3,6 +3,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { logActivity } from '@/lib/activity'
 
 // Who may do what. For now EVERY signed-in user may edit and delete.
 // To restrict deleting later: remove roles from CAN_DELETE here AND drop the
@@ -48,6 +49,7 @@ export async function addCustomer(formData: FormData) {
   const { error } = await ctx.supabase.from('customers').insert([parsed.fields])
   if (error) return { error: friendlyError(error) }
 
+  logActivity({ action: 'customer.create', entity: 'customer', summary: `Added customer ${parsed.fields.name}`, details: { phone: parsed.fields.phone } })
   revalidatePath('/customers')
   return { success: true }
 }
@@ -76,6 +78,7 @@ export async function updateCustomer(id: string, formData: FormData) {
     }
   }
 
+  logActivity({ action: 'customer.update', entity: 'customer', entityId: id, summary: `Edited customer ${parsed.fields.name}`, details: { phone: parsed.fields.phone } })
   revalidatePath('/customers')
   return { success: true, customer: data[0] as Record<string, unknown> }
 }
@@ -106,7 +109,7 @@ export async function deleteCustomer(id: string) {
     }
   }
 
-  const { data, error } = await ctx.supabase.from('customers').delete().eq('id', id).select('id')
+  const { data, error } = await ctx.supabase.from('customers').delete().eq('id', id).select('id, name')
 
   if (error) {
     if (error.code === '23503') {
@@ -121,6 +124,12 @@ export async function deleteCustomer(id: string) {
     }
   }
 
+  logActivity({
+    action: 'customer.delete',
+    entity: 'customer',
+    entityId: id,
+    summary: `Deleted customer ${(data[0] as { name?: string }).name ?? ''}`,
+  })
   revalidatePath('/customers')
   return { success: true }
 }

@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { round2, type CreditPaymentResult } from './creditHelpers'
+import { logActivity } from '@/lib/activity'
 
 export interface RecordPaymentInput {
   saleId: string
@@ -64,6 +65,13 @@ export async function recordCreditPayment(
 
   if (!data || typeof data !== 'object') return { error: 'Unexpected response from the database.' }
 
+  logActivity({
+    action: 'sale.payment',
+    entity: 'sale',
+    entityId: input.saleId,
+    summary: `Received credit payment of ${round2(cash + transfer)} ETB (cash ${cash}, transfer ${transfer})`,
+    details: { cash, transfer, bankAccountId: transfer > 0 ? input.bankAccountId : null },
+  })
   revalidatePath('/credit-sales')
   revalidatePath('/sold-items')
   return { success: true, result: data as CreditPaymentResult }

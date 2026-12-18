@@ -1,5 +1,6 @@
 // src/app/(dashboard)/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
@@ -12,7 +13,7 @@ export default async function Home() {
   const supabase = await createClient()
 
   // 1. የገባውን ተጠቃሚ ማረጋገጥ
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   // 2. የተጠቃሚውን ሚና (Role) እና የተመደበበትን ቅርንጫፍ (store_id) ማምጣት

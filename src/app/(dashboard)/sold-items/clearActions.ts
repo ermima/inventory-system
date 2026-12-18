@@ -3,6 +3,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { logActivity } from '@/lib/activity'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_IDS = 5000
@@ -63,6 +64,13 @@ export async function clearSalesAction(input: {
   }
 
   const result = data as { deleted_sales?: number; restored_items?: number } | null
+
+  logActivity({
+    action: 'sale.clear',
+    entity: 'sale',
+    summary: `Cleared ${result?.deleted_sales ?? 0} sale${result?.deleted_sales === 1 ? '' : 's'} (${restoreStock ? 'stock restored' : 'stock NOT restored'}${saleIds === null ? ', ALL sales' : ''})`,
+    details: { deleted: result?.deleted_sales ?? 0, restoredItems: result?.restored_items ?? 0, restoreStock: !!restoreStock, all: saleIds === null },
+  })
 
   revalidatePath('/sold-items')
   revalidatePath('/credit-sales')

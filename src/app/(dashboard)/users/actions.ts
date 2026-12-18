@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { UserRole } from '@/types/database'
+import { logActivity } from '@/lib/activity'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -55,6 +56,7 @@ export async function createUser(formData: FormData) {
     if (roleError) return { error: roleError.message }
   }
 
+  logActivity({ action: 'user.create', entity: 'user', entityId: authData.user?.id, summary: `Created user ${email} as ${role}`, details: { email, role, storeId: storeId || null } })
   revalidatePath('/users')
   return { success: true }
 }
@@ -66,6 +68,8 @@ export async function updateUserRole(userId: string, newRole: UserRole) {
   const { error } = await supabaseAdmin.from('user_roles').update({ role: newRole }).eq('id', userId)
   if (error) return { error: error.message }
 
+  const { data: target } = await supabaseAdmin.auth.admin.getUserById(userId)
+  logActivity({ action: 'user.role', entity: 'user', entityId: userId, summary: `Changed the role of ${target?.user?.email ?? userId} to ${newRole}`, details: { newRole } })
   revalidatePath('/users')
   return { success: true }
 }
@@ -74,9 +78,11 @@ export async function deleteUser(userId: string) {
   const isAdmin = await verifyAdmin()
   if (!isAdmin) return { error: 'Unauthorized' }
 
+  const { data: target } = await supabaseAdmin.auth.admin.getUserById(userId)
   const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
   if (error) return { error: error.message }
 
+  logActivity({ action: 'user.delete', entity: 'user', entityId: userId, summary: `Deleted user ${target?.user?.email ?? userId}` })
   revalidatePath('/users')
   return { success: true }
 }

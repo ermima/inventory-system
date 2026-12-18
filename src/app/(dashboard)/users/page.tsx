@@ -1,5 +1,6 @@
 // src/app/(dashboard)/users/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import UsersClient from './UsersClient'
@@ -10,7 +11,7 @@ export const revalidate = 0
 export default async function UsersPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   const { data: roleData } = await supabase.from('user_roles').select('role').eq('id', user.id).single()

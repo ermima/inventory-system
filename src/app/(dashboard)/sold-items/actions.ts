@@ -4,12 +4,15 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { amountsForMethod } from './paymentUtils'
+import { logActivity } from '@/lib/activity'
 
 // 1. DELETE SALE (Restores Inventory Stock Automatically)
 export async function deleteSaleAction(saleId: string) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
+
+  const { data: saleBefore } = await supabase.from('sales').select('total_amount, payment_method').eq('id', saleId).maybeSingle()
 
   // 1. Fetch the sold items for this sale first so we can restore the stock
   const { data: soldItems, error: fetchError } = await supabase
@@ -58,6 +61,15 @@ export async function deleteSaleAction(saleId: string) {
     return { error: 'Sale could not be deleted. It may have already been deleted, or RLS policies blocked it.' }
   }
 
+  logActivity({
+    action: 'sale.delete',
+    entity: 'sale',
+    entityId: saleId,
+    summary: saleBefore
+      ? `Deleted a sale of ${Number(saleBefore.total_amount)} ETB (${saleBefore.payment_method}); stock was restored`
+      : 'Deleted a sale; stock was restored',
+    details: saleBefore ?? undefined,
+  })
   revalidatePath('/sold-items')
   revalidatePath('/shop')
   revalidatePath('/credit-sales')
@@ -100,6 +112,13 @@ export async function updateSaleAction(saleId: string, paymentMethod: string, pa
     return { error: 'Sale could not be updated. It may have been deleted, or RLS policies blocked it.' }
   }
 
+  logActivity({
+    action: 'sale.update',
+    entity: 'sale',
+    entityId: saleId,
+    summary: `Changed a sale of ${total} ETB to ${paymentMethod} / ${paymentStatus}`,
+    details: { paymentMethod, paymentStatus, total },
+  })
   revalidatePath('/sold-items')
   revalidatePath('/credit-sales')
   return { success: true }

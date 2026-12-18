@@ -1,5 +1,6 @@
 // src/app/(dashboard)/items/page.tsx
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import ItemsClient from './ItemsClient'
 import { InventoryItem, StoreLocation } from '@/types/database'
@@ -9,7 +10,7 @@ export const revalidate = 0
 export default async function ItemsPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   // 1. Fetch User Role & Assigned Branch

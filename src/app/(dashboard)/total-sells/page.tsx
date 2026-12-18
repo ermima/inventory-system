@@ -1,4 +1,5 @@
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/supabase/auth'
 import { redirect } from 'next/navigation'
 import { fetchAllRows } from '@/utils/supabase/fetchAll'
 import { formatETB, formatDate } from '@/utils/formatters'
@@ -8,7 +9,7 @@ export const revalidate = 0
 
 export default async function TotalSellsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser(supabase)
   if (!user) redirect('/login')
 
   const { data: sales, error } = await fetchAllRows((from, to) =>

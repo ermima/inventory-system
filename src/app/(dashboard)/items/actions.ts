@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import type { InventoryItem } from '@/types/database'
 import type { RestockRecord } from './itemFilters'
+import { logActivity } from '@/lib/activity'
 
 const ITEM_SELECT = '*, stores(name)'
 
@@ -106,6 +107,13 @@ export async function addItem(
 
   if (error) return { error: friendlyError(error) }
 
+  logActivity({
+    action: 'item.create',
+    entity: 'item',
+    entityId: (data as { id?: string } | null)?.id,
+    summary: `Added item ${parsed.values.name} (${parsed.values.code}) with stock ${parsed.values.stock_quantity}`,
+    details: { ...parsed.values, store_id },
+  })
   revalidatePath('/items')
   return { item: data as unknown as InventoryItem }
 }
@@ -133,6 +141,13 @@ export async function updateItem(
     return { error: 'Item was not updated. It no longer exists or you do not have permission.' }
   }
 
+  logActivity({
+    action: 'item.update',
+    entity: 'item',
+    entityId: id,
+    summary: `Edited item ${parsed.values.name} (${parsed.values.code})`,
+    details: { ...parsed.values },
+  })
   revalidatePath('/items')
   return { item: data[0] as unknown as InventoryItem }
 }
@@ -222,6 +237,13 @@ export async function restockItem(
         created_by_email: ctx.user.email,
       })
 
+      logActivity({
+        action: 'item.restock',
+        entity: 'item',
+        entityId: id,
+        summary: `Added ${added} stock to ${saved.name} (${saved.code}): ${before} -> ${after}`,
+        details: { added, before, after, cost_price: Number(saved.cost_price), selling_price: Number(saved.price) },
+      })
       revalidatePath('/items')
       return {
         item: saved,
@@ -312,13 +334,20 @@ async function setItemActive(
   let query = ctx.supabase.from('items').update({ is_active: isActive }).eq('id', id)
   if (ctx.role !== 'ADMIN' && ctx.storeId) query = query.eq('store_id', ctx.storeId)
 
-  const { data, error } = await query.select('id')
+  const { data, error } = await query.select('id, name, code')
 
   if (error) return { error: error.message }
   if (!data || data.length === 0) {
     return { error: 'Item was not updated. It no longer exists or you do not have permission.' }
   }
 
+  const row = data[0] as { name?: string; code?: string }
+  logActivity({
+    action: isActive ? 'item.restore' : 'item.archive',
+    entity: 'item',
+    entityId: id,
+    summary: `${isActive ? 'Restored' : 'Archived'} item ${row.name ?? ''} (${row.code ?? ''})`,
+  })
   revalidatePath('/items')
   return isActive ? {} : { archived: true }
 }
@@ -352,8 +381,8 @@ export async function deleteItem(id: string): Promise<{ error?: string; archived
   let query = ctx.supabase.from('items').delete().eq('id', id)
   if (ctx.role !== 'ADMIN' && ctx.storeId) query = query.eq('store_id', ctx.storeId)
 
-  // .select('id') returns the rows that were REALLY deleted.
-  const { data, error } = await query.select('id')
+  // .select() returns the rows that were REALLY deleted.
+  const { data, error } = await query.select('id, name, code')
 
   if (error) {
     // 23503 = foreign key violation: the item is used in sold_items.
@@ -371,6 +400,13 @@ export async function deleteItem(id: string): Promise<{ error?: string; archived
     }
   }
 
+  const gone = data[0] as { name?: string; code?: string }
+  logActivity({
+    action: 'item.delete',
+    entity: 'item',
+    entityId: id,
+    summary: `Deleted item ${gone.name ?? ''} (${gone.code ?? ''})`,
+  })
   revalidatePath('/items')
   return {}
 }
@@ -400,7 +436,7 @@ export async function clearArchivedItems(): Promise<{
 
   let archivedQuery = ctx.supabase
     .from('items')
-    .select('id')
+    .select('id, name, code')
     .eq('is_active', false) // only archived items are ever touched
   if (branchId) archivedQuery = archivedQuery.eq('store_id', branchId)
 
@@ -408,7 +444,8 @@ export async function clearArchivedItems(): Promise<{
 
   if (listError) return { error: listError.message }
 
-  const ids = ((archived ?? []) as { id: string }[]).map((row) => row.id)
+  const archivedRows = (archived ?? []) as { id: string; name?: string; code?: string }[]
+  const ids = archivedRows.map((row) => row.id)
   const deletedIds: string[] = []
   let kept = 0
   let fatalError: string | undefined
@@ -439,6 +476,20 @@ export async function clearArchivedItems(): Promise<{
       else if (outcome.fatal) fatalError ??= outcome.fatal
       else kept += 1
     }
+  }
+
+  if (deletedIds.length > 0 || kept > 0) {
+    const deletedSet = new Set(deletedIds)
+    logActivity({
+      action: 'item.clear_archived',
+      entity: 'item',
+      summary: `Permanently deleted ${deletedIds.length} archived item${deletedIds.length === 1 ? '' : 's'}${kept > 0 ? ` (${kept} kept)` : ''}`,
+      details: {
+        deleted: deletedIds.length,
+        kept,
+        items: archivedRows.filter((r) => deletedSet.has(r.id)).slice(0, 50).map((r) => `${r.name ?? ''} (${r.code ?? ''})`),
+      },
+    })
   }
 
   revalidatePath('/items')

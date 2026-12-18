@@ -2,6 +2,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
+import { logActivity } from '@/lib/activity'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -11,6 +12,12 @@ export async function POST(request: Request) {
 
   if (user) {
     await supabase.auth.signOut()
+    logActivity({
+      action: 'auth.logout',
+      entity: 'auth',
+      summary: `${user.email ?? 'A user'} logged out`,
+      actor: { id: user.id, email: user.email },
+    })
   }
 
   revalidatePath('/', 'layout')

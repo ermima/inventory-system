@@ -3,6 +3,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { logActivity } from '@/lib/activity'
 
 const VALID_METHODS = ['CASH', 'TRANSFER', 'CREDIT', 'PARTIAL_CREDIT', 'SPLIT_PAY', 'MIXED']
 
@@ -97,6 +98,21 @@ export async function processCheckoutAction(
 
   if (error) return { error: error.message }
 
+  logActivity({
+    action: 'sale.checkout',
+    entity: 'sale',
+    entityId: typeof data === 'string' ? data : undefined,
+    summary: `Sale of ${round2(totalAmount)} ETB (${paymentMethod}, ${formattedItems.length} item${formattedItems.length === 1 ? '' : 's'})`,
+    details: {
+      total: totalAmount,
+      method: paymentMethod,
+      cash: cashAmount,
+      transfer: transferAmount,
+      credit: creditAmount,
+      customerId,
+      items: cartItems.slice(0, 40).map(item => ({ name: item.product?.name, qty: Number(item.quantity), price: item.customPrice })),
+    },
+  })
   revalidatePath('/shop')
   revalidatePath('/credit-sales')
   return { success: true, saleId: data }
@@ -113,6 +129,12 @@ export async function quickAddCustomerAction(formData: FormData) {
   const { data, error } = await supabase.from('customers').insert([newCustomer]).select().single()
   if (error) return { error: error.message }
 
+  logActivity({
+    action: 'customer.create',
+    entity: 'customer',
+    entityId: data?.id,
+    summary: `Added customer ${newCustomer.name} (from the shop)`,
+  })
   revalidatePath('/shop')
   revalidatePath('/customers')
   return { success: true, customer: data }
