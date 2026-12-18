@@ -29,6 +29,10 @@ export interface SaleRecord {
     id: string
     quantity: number
     price_at_time: number
+    // Copy of the item's name/code saved when the sale was made. Used when the
+    // item itself was deleted later (items is then null).
+    item_name?: string | null
+    item_code?: string | null
     items?: { id: string; name: string; code: string } | null
   }[]
 }
@@ -174,8 +178,10 @@ export default function SoldItemsClient({
       sale.sold_items.forEach(item => {
         const qty = Number(item.quantity) || 0
         totalQty += qty
-        const itemId = item.items?.id || item.id
-        const existing = itemsMap.get(itemId) || { name: item.items?.name || 'Unknown Item', code: item.items?.code || 'N/A', qty: 0, revenue: 0 }
+        const itemName = item.items?.name || item.item_name || 'Unknown Item'
+        const itemCode = item.items?.code || item.item_code || 'N/A'
+        const itemId = item.items?.id || item.item_code || item.id
+        const existing = itemsMap.get(itemId) || { name: itemName, code: itemCode, qty: 0, revenue: 0 }
         existing.qty += qty
         existing.revenue += (item.price_at_time * qty)
         itemsMap.set(itemId, existing)
@@ -371,8 +377,8 @@ export default function SoldItemsClient({
                           {sale.sold_items.map((item) => (
                             <tr key={item.id}>
                               <td className="px-3.5 py-2.5">
-                                <p className="font-bold text-gray-900">{item.items?.name || 'Unknown'}</p>
-                                <p className="text-[10px] text-gray-400 font-mono">{item.items?.code}</p>
+                                <p className="font-bold text-gray-900">{item.items?.name || item.item_name || 'Unknown'}</p>
+                                <p className="text-[10px] text-gray-400 font-mono">{item.items?.code || item.item_code}</p>
                               </td>
                               <td className="px-3.5 py-2.5 text-right font-medium text-gray-600">{Number(item.quantity)}</td>
                               <td className="px-3.5 py-2.5 text-right text-gray-600">{formatETB(item.price_at_time)}</td>

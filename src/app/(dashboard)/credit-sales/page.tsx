@@ -1,6 +1,7 @@
 // src/app/(dashboard)/credit-sales/page.tsx
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
+import { fetchAllRows } from '@/utils/supabase/fetchAll'
 import CreditSalesClient from './CreditSalesClient'
 import {
   CREDIT_SALE_COLUMNS,
@@ -20,11 +21,15 @@ export default async function CreditSalesPage() {
   // sale still unpaid. Not only payment_method = 'CREDIT'. Banks are needed so a
   // customer's transfer can be recorded against the account that received it.
   const [salesRes, banksRes] = await Promise.all([
-    supabase
-      .from('sales')
-      .select(CREDIT_SALE_COLUMNS)
-      .or(CREDIT_SALES_FILTER)
-      .order('created_at', { ascending: false }),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('sales')
+        .select(CREDIT_SALE_COLUMNS)
+        .or(CREDIT_SALES_FILTER)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)
+    ),
     supabase.from('bank_accounts').select('id, bank_name').order('bank_name'),
   ])
 

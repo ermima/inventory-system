@@ -1,6 +1,7 @@
 // src/app/(dashboard)/report/page.tsx
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
+import { fetchAllRows } from '@/utils/supabase/fetchAll'
 import ReportClient from './ReportClient'
 
 export const revalidate = 0
@@ -25,15 +26,18 @@ export default async function ReportPage() {
     redirect('/')
   }
 
-  // Fetch all items to calculate stock valuations
+  // Fetch all ACTIVE items to calculate stock valuations.
+  // Archived items (is_active = false) are not part of the inventory any more.
+  // Older rows with is_active = NULL count as active.
   const { data: items, error: itemsError } = await supabase
     .from('items')
     .select('price, cost_price, stock_quantity')
+    .or('is_active.is.null,is_active.eq.true')
 
   // Fetch all sales to calculate total revenue
-  const { data: sales, error: salesError } = await supabase
-    .from('sales')
-    .select('total_amount')
+  const { data: sales, error: salesError } = await fetchAllRows((from, to) =>
+    supabase.from('sales').select('total_amount').order('id').range(from, to)
+  )
 
   if (itemsError || salesError) {
     console.error('Error loading analytics data:', itemsError || salesError)

@@ -296,8 +296,9 @@ export default function DashboardClient({
       if (selectedItemId !== 'all' && si.item_id !== selectedItemId) return false
 
       if (selectedStoreId !== 'all') {
-        const itemObj = itemMap.get(si.item_id)
-        if (itemObj?.store_id !== selectedStoreId) return false
+        // Deleted items are gone from itemMap: use the branch saved on the sale line.
+        const itemStoreId = itemMap.get(si.item_id)?.store_id ?? si.item_store_id
+        if (itemStoreId !== selectedStoreId) return false
       }
 
       return true
@@ -362,8 +363,10 @@ export default function DashboardClient({
 
   const totalCOGS = useMemo(() => {
     return filteredSoldItems.reduce((sum, si) => {
+      // Existing items: unchanged (current cost). Deleted items: the cost saved on the sale line.
       const itemObj = itemMap.get(si.item_id)
-      const unitCost = itemObj?.cost_price ? Number(itemObj.cost_price) : 0
+      const costSource = itemObj ? itemObj.cost_price : si.item_cost_price
+      const unitCost = costSource ? Number(costSource) : 0
       return sum + unitCost * Number(si.quantity)
     }, 0)
   }, [filteredSoldItems, itemMap])

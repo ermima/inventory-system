@@ -22,8 +22,14 @@ export default async function ShopPage() {
   const userStoreId = roleData?.store_id
   const assignedStore = roleData?.stores as unknown as StoreLocation | null
 
-  // Ensure query respects Branch assignment for non-admins
-  let itemsQuery = supabase.from('items').select('*, stores(name)').order('name', { ascending: true })
+  // Ensure query respects Branch assignment for non-admins.
+  // Archived items (is_active = false) must never be sold. Older rows may have
+  // is_active = NULL, and they count as active, so we keep NULL and true.
+  let itemsQuery = supabase
+    .from('items')
+    .select('*, stores(name)')
+    .or('is_active.is.null,is_active.eq.true')
+    .order('name', { ascending: true })
   if (userRole !== 'ADMIN' && userStoreId) {
     itemsQuery = itemsQuery.eq('store_id', userStoreId)
   }

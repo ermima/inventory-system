@@ -2,6 +2,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import SoldItemsClient from './SoldItemsClient'
+import { fetchAllRows } from '@/utils/supabase/fetchAll'
 
 export const revalidate = 0 // Ensure this page always fetches fresh data
 
@@ -21,27 +22,33 @@ export default async function SoldItemsPage() {
   const isAdmin = roleData?.role === 'ADMIN'
 
   // Fetch from 'sales' directly, joining customers and sold_items
-  const { data: sales, error } = await supabase
-    .from('sales')
-    .select(`
-      id,
-      total_amount,
-      payment_method,
-      payment_status,
-      due_date,
-      cash_amount,
-      transfer_amount,
-      credit_amount,
-      created_at,
-      customers ( id, name, phone ),
-      sold_items (
+  const { data: sales, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('sales')
+      .select(`
         id,
-        quantity,
-        price_at_time,
-        items ( id, name, code )
-      )
-    `)
-    .order('created_at', { ascending: false })
+        total_amount,
+        payment_method,
+        payment_status,
+        due_date,
+        cash_amount,
+        transfer_amount,
+        credit_amount,
+        created_at,
+        customers ( id, name, phone ),
+        sold_items (
+          id,
+          quantity,
+          price_at_time,
+          item_name,
+          item_code,
+          items ( id, name, code )
+        )
+      `)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  )
 
   if (error) {
     console.error('Error fetching sales ledger:', error)

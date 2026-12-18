@@ -981,11 +981,12 @@ export default function ItemsClient({
       setPageNotice(
         `${deleted} archived item${deleted === 1 ? '' : 's'} permanently deleted.` +
           (kept > 0
-            ? ` ${kept} item${kept === 1 ? '' : 's'} could not be removed (normally because ${
-                kept === 1 ? 'it appears' : 'they appear'
-              } in past receipts), so ${kept === 1 ? 'it stays' : 'they stay'} archived. To remove ${
+            ? ` ${kept} item${kept === 1 ? '' : 's'} ${
+                kept === 1 ? 'was' : 'were'
+              } kept because ${kept === 1 ? 'it is' : 'they are'} still linked to other records (for example past receipts). ` +
+              `${kept === 1 ? 'It stays' : 'They stay'} archived: hidden from the shop and the item list, so nobody can sell ${
                 kept === 1 ? 'it' : 'them'
-              }, clear those receipts first (Sold Items, Clear Sales).`
+              }. Past receipts are not affected.`
             : '')
       )
     } catch {
@@ -994,6 +995,70 @@ export default function ItemsClient({
       setIsClearingArchived(false)
       setIsClearArchivedOpen(false)
     }
+  }
+
+  // Row actions: used by both the desktop table and the phone cards.
+  // (Bigger tap targets on phones: p-2, back to p-1 on desktop.)
+  function renderActions(item: ItemWithMeta) {
+    return (
+      <>
+        <button
+          type="button"
+          title="View details"
+          aria-label={`View ${item.name}`}
+          onClick={() => setViewingItem(item)}
+          className="text-gray-400 hover:text-blue-600 transition-colors p-2 md:p-1"
+        >
+          <Eye className="h-5 w-5 inline" />
+        </button>
+        {item.is_active === false ? (
+          <button
+            type="button"
+            title="Restore item"
+            aria-label={`Restore ${item.name}`}
+            disabled={restoringId === item.id}
+            onClick={() => handleRestore(item)}
+            className="text-gray-500 hover:text-emerald-600 transition-colors p-2 md:p-1 disabled:opacity-50"
+          >
+            <RotateCcw className="h-5 w-5 inline" />
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              title="Add stock"
+              aria-label={`Add stock to ${item.name}`}
+              onClick={() => openRestock(item)}
+              className={`transition-colors p-2 md:p-1 rounded-md ${
+                item.stock_quantity < LOW_STOCK_LIMIT
+                  ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                  : 'text-gray-400 hover:text-emerald-600'
+              }`}
+            >
+              <PackagePlus className="h-5 w-5 inline" />
+            </button>
+            <button
+              type="button"
+              title="Edit item"
+              aria-label={`Edit ${item.name}`}
+              onClick={() => openEdit(item)}
+              className="text-gray-400 hover:text-brand transition-colors p-2 md:p-1"
+            >
+              <Edit className="h-5 w-5 inline" />
+            </button>
+            <button
+              type="button"
+              title="Delete item"
+              aria-label={`Delete ${item.name}`}
+              onClick={() => setItemToDelete(item)}
+              className="text-gray-400 hover:text-red-500 transition-colors p-2 md:p-1"
+            >
+              <Trash2 className="h-5 w-5 inline" />
+            </button>
+          </>
+        )}
+      </>
+    )
   }
 
   const viewingStore = viewingItem
@@ -1035,7 +1100,7 @@ export default function ItemsClient({
       <ConfirmModal
         isOpen={isClearArchivedOpen}
         title="Clear Archived Items"
-        message={`Permanently delete all ${archivedTotal} archived item${archivedTotal === 1 ? '' : 's'} (all branches)? Items that appear in past receipts cannot be removed and will stay archived. The codes of the deleted items become free to use again. This cannot be undone.`}
+        message={`Permanently delete all ${archivedTotal} archived item${archivedTotal === 1 ? '' : 's'}${userRole === 'ADMIN' || !assignedStore ? ' (all branches)' : ` of ${assignedStore.name}`}? Past receipts keep the item's name, code and cost, so your sales history and reports stay correct. Items that are still linked to other records cannot be removed and will stay archived. The codes of the deleted items become free to use again. This cannot be undone.`}
         confirmText="Yes, Clear Archived"
         cancelText="Cancel"
         type="danger"
@@ -1208,10 +1273,10 @@ export default function ItemsClient({
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700">
           <Archive className="h-5 w-5 text-gray-500 shrink-0" />
           <p className="flex-1">
-            These items were removed from your active inventory. Past receipts that used them are unchanged.
-            Use the restore button to bring an item back.
+            These items were removed from your active inventory and cannot be sold. Past receipts that used them are unchanged.
+            Use the restore button to bring an item back, or &quot;Clear all archived&quot; to remove them for good.
           </p>
-          {userRole === 'ADMIN' && archivedTotal > 0 && (
+          {(userRole === 'ADMIN' || userRole === 'MANAGER') && archivedTotal > 0 && (
             <button
               type="button"
               onClick={() => setIsClearArchivedOpen(true)}
@@ -1240,7 +1305,79 @@ export default function ItemsClient({
 
       {/* Data Table */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Phones: one card per item, so price, stock and the action buttons are always visible */}
+        <div className="md:hidden divide-y divide-gray-100">
+          {filteredItems.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-gray-500">
+              <p>{emptyMessage}</p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="mt-2 text-sm font-semibold text-brand hover:underline"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            visibleItems.map((item) => (
+              <div
+                key={item.id}
+                className={`p-4 ${item.is_active === false ? 'bg-gray-50/60 opacity-80' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-bold text-gray-900 break-words">
+                      {item.name}
+                      {item.is_active === false && (
+                        <span className="ml-2 align-middle bg-gray-200 text-gray-600 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase">
+                          Archived
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-brand font-mono mt-0.5">{item.code}</p>
+                  </div>
+                  <StockBadge quantity={item.stock_quantity} />
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400">Selling price</p>
+                    <p className="font-bold text-gray-900">{formatETB(item.price)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400">Cost price</p>
+                    <p className="text-gray-700">{formatETB(item.cost_price)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400">Type &amp; unit</p>
+                    <p className="text-gray-700 break-words">
+                      {item.type} · {item.unit}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400">Branch</p>
+                    <p className="text-gray-700 break-words">{item.stores?.name ?? 'Unassigned'}</p>
+                  </div>
+                </div>
+
+                {!isArchived(item) && isBelowCost(item) && (
+                  <span className="mt-2 inline-block bg-red-100 text-red-700 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase">
+                    Below cost
+                  </span>
+                )}
+
+                <div className="mt-3 flex items-center justify-end gap-1 border-t border-gray-100 pt-2">
+                  {renderActions(item)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Tablet / desktop: the full table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm text-gray-600 whitespace-nowrap">
             <thead className="bg-gray-50 text-gray-900 border-b border-gray-200">
               <tr>
@@ -1318,61 +1455,7 @@ export default function ItemsClient({
                       <StockBadge quantity={item.stock_quantity} />
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
-                      <button
-                        type="button"
-                        title="View details"
-                        aria-label={`View ${item.name}`}
-                        onClick={() => setViewingItem(item)}
-                        className="text-gray-400 hover:text-blue-600 transition-colors p-1"
-                      >
-                        <Eye className="h-5 w-5 inline" />
-                      </button>
-                      {item.is_active === false ? (
-                        <button
-                          type="button"
-                          title="Restore item"
-                          aria-label={`Restore ${item.name}`}
-                          disabled={restoringId === item.id}
-                          onClick={() => handleRestore(item)}
-                          className="text-gray-500 hover:text-emerald-600 transition-colors p-1 disabled:opacity-50"
-                        >
-                          <RotateCcw className="h-5 w-5 inline" />
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            title="Add stock"
-                            aria-label={`Add stock to ${item.name}`}
-                            onClick={() => openRestock(item)}
-                            className={`transition-colors p-1 rounded-md ${
-                              item.stock_quantity < LOW_STOCK_LIMIT
-                                ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                                : 'text-gray-400 hover:text-emerald-600'
-                            }`}
-                          >
-                            <PackagePlus className="h-5 w-5 inline" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Edit item"
-                            aria-label={`Edit ${item.name}`}
-                            onClick={() => openEdit(item)}
-                            className="text-gray-400 hover:text-brand transition-colors p-1"
-                          >
-                            <Edit className="h-5 w-5 inline" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Delete item"
-                            aria-label={`Delete ${item.name}`}
-                            onClick={() => setItemToDelete(item)}
-                            className="text-gray-400 hover:text-red-500 transition-colors p-1"
-                          >
-                            <Trash2 className="h-5 w-5 inline" />
-                          </button>
-                        </>
-                      )}
+                      {renderActions(item)}
                     </td>
                   </tr>
                 ))

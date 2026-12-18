@@ -330,12 +330,24 @@ export async function restoreItem(id: string): Promise<{ error?: string }> {
 }
 
 /**
- * Tries a real delete first. If the item is used in sales (foreign key error),
- * it is archived instead and `archived: true` is returned.
+ * An item that was never sold is deleted for real. An item that appears in sales
+ * is archived instead (`archived: true`): it disappears from the shop and lists,
+ * and only an administrator can remove it for good with "Clear all archived".
+ *
+ * This check is explicit because, once sold lines no longer block deleting an
+ * item (sql/003b), the database would no longer force the archive by itself.
+ * If we cannot tell whether the item was sold, we archive: that is the safe side.
  */
 export async function deleteItem(id: string): Promise<{ error?: string; archived?: boolean }> {
   const ctx = await requireManager()
   if (!ctx.ok) return { error: ctx.error }
+
+  const { count: soldCount, error: soldCheckError } = await ctx.supabase
+    .from('sold_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('item_id', id)
+
+  if (soldCheckError || (soldCount ?? 0) > 0) return setItemActive(ctx, id, false)
 
   let query = ctx.supabase.from('items').delete().eq('id', id)
   if (ctx.role !== 'ADMIN' && ctx.storeId) query = query.eq('store_id', ctx.storeId)
@@ -364,11 +376,15 @@ export async function deleteItem(id: string): Promise<{ error?: string; archived
 }
 
 /**
- * ADMIN ONLY. Permanently deletes every archived item (all branches).
- * Archived items that are still used by past receipts cannot be removed;
- * they stay archived and are counted in `kept`.
+ * ADMIN or MANAGER. Permanently deletes every archived item.
+ * A branch manager only deletes the archived items of their own branch;
+ * an administrator (or a manager without a branch) deletes all branches.
+ *
+ * Past receipts are NOT affected: since sql/003b a sale line keeps the item's
+ * name, code and cost even after the item is gone. Items still linked to other
+ * records stay archived and are counted in `kept`.
  * Each item is deleted on its own, so one blocked item never stops the others.
- * No database function is needed. Nothing is ever deleted that is not archived.
+ * Nothing is ever deleted that is not archived.
  */
 export async function clearArchivedItems(): Promise<{
   error?: string
@@ -378,12 +394,17 @@ export async function clearArchivedItems(): Promise<{
 }> {
   const ctx = await requireManager()
   if (!ctx.ok) return { error: ctx.error }
-  if (ctx.role !== 'ADMIN') return { error: 'Only an administrator can clear archived items.' }
 
-  const { data: archived, error: listError } = await ctx.supabase
+  // A branch manager only touches their own branch (same rule as the other actions).
+  const branchId = ctx.role !== 'ADMIN' ? ctx.storeId : null
+
+  let archivedQuery = ctx.supabase
     .from('items')
     .select('id')
     .eq('is_active', false) // only archived items are ever touched
+  if (branchId) archivedQuery = archivedQuery.eq('store_id', branchId)
+
+  const { data: archived, error: listError } = await archivedQuery
 
   if (listError) return { error: listError.message }
 
@@ -398,7 +419,10 @@ export async function clearArchivedItems(): Promise<{
   for (let i = 0; i < ids.length && !fatalError; i += CHUNK) {
     const outcomes: Outcome[] = await Promise.all(
       ids.slice(i, i + CHUNK).map(async (id): Promise<Outcome> => {
-        const { data, error } = await ctx.supabase.from('items').delete().eq('id', id).select('id')
+        // is_active = false again here: never delete an item that was restored in the meantime.
+        let deleteQuery = ctx.supabase.from('items').delete().eq('id', id).eq('is_active', false)
+        if (branchId) deleteQuery = deleteQuery.eq('store_id', branchId)
+        const { data, error } = await deleteQuery.select('id')
 
         if (error) {
           // 23503 = foreign key violation: a past receipt still uses this item.

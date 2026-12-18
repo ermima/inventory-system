@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
 import DashboardClient from '@/components/dashboard/DashboardClient'
+import { fetchAllRows } from '@/utils/supabase/fetchAll'
 
 export const revalidate = 0
 
@@ -35,18 +36,32 @@ export default async function Home() {
     { data: bankAccounts },
     { data: userRoles },
   ] = await Promise.all([
-    supabase
-      .from('sales')
-      .select('id, user_id, total_amount, payment_method, bank_account_id, customer_id, created_at, sold_items(item_id, quantity, price_at_time)')
-      .order('created_at', { ascending: false }),
+    // Read ALL rows (Supabase returns only ~1000 per request, which made the
+    // totals too small once there were more sold lines than that).
+    fetchAllRows((from, to) =>
+      supabase
+        .from('sales')
+        .select('id, user_id, total_amount, payment_method, bank_account_id, customer_id, created_at, sold_items(item_id, quantity, price_at_time)')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)
+    ),
 
-    supabase
-      .from('sold_items')
-      .select('id, sale_id, item_id, quantity, price_at_time, created_at'),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('sold_items')
+        .select('id, sale_id, item_id, quantity, price_at_time, created_at, item_cost_price, item_store_id')
+        .order('id')
+        .range(from, to)
+    ),
 
-    supabase
-      .from('daily_costs')
-      .select('id, user_id, amount, reason, created_at'),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('daily_costs')
+        .select('id, user_id, amount, reason, created_at')
+        .order('id')
+        .range(from, to)
+    ),
 
     supabase
       .from('stores')

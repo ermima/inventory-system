@@ -52,6 +52,25 @@ export async function processCheckoutAction(
 
   /* ---------------------------------- checkout ---------------------------------- */
 
+  // An item can be archived while a POS tab is still open with it in the cart.
+  // Refuse to sell archived items. If this check itself fails we do NOT block the
+  // sale (the list is already filtered); we only log it.
+  const cartItemIds = cartItems.map(item => item.product?.id).filter(Boolean)
+  if (cartItemIds.length > 0) {
+    const { data: archivedInCart, error: archivedCheckError } = await supabase
+      .from('items')
+      .select('name')
+      .in('id', cartItemIds)
+      .eq('is_active', false)
+
+    if (archivedCheckError) {
+      console.error('Archived-item check failed:', archivedCheckError.message)
+    } else if (archivedInCart && archivedInCart.length > 0) {
+      const names = archivedInCart.map(row => row.name).join(', ')
+      return { error: `These items are archived and cannot be sold: ${names}. Remove them from the cart and refresh the page.` }
+    }
+  }
+
   // Guarantee that quantity is safely mapped to a Float/Decimal for processing
   const formattedItems = cartItems.map(item => ({
     item_id: item.product.id,

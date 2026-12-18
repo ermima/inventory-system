@@ -1,5 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
+import { fetchAllRows } from '@/utils/supabase/fetchAll'
 import { formatETB, formatDate } from '@/utils/formatters'
 import { TrendingUp, Receipt } from 'lucide-react'
 
@@ -10,10 +11,14 @@ export default async function TotalSellsPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: sales, error } = await supabase
-    .from('sales')
-    .select('*')
-    .order('created_at', { ascending: false })
+  const { data: sales, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('sales')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  )
 
   const totalRevenue = sales?.reduce((sum, s) => sum + Number(s.total_amount), 0) || 0
 
@@ -34,7 +39,7 @@ export default async function TotalSellsPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto shadow-sm">
         <table className="w-full text-left text-sm text-gray-600 whitespace-nowrap">
           <thead className="bg-gray-50 text-gray-900 border-b">
             <tr>

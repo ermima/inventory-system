@@ -2,6 +2,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import CustomersClient from './CustomersClient'
+import { fetchAllRows } from '@/utils/supabase/fetchAll'
 
 export const revalidate = 0
 
@@ -30,25 +31,31 @@ export default async function CustomersPage() {
     { data: sales, error: salesError }
   ] = await Promise.all([
     supabase.from('customers').select('*').order('created_at', { ascending: false }),
-    supabase
-      .from('sales')
-      .select(`
-        id,
-        customer_id,
-        total_amount,
-        created_at,
-        sold_items (
-          quantity,
-          price_at_time,
-          items (
-            id,
-            name,
-            code,
-            unit
+    fetchAllRows((from, to) =>
+      supabase
+        .from('sales')
+        .select(`
+          id,
+          customer_id,
+          total_amount,
+          created_at,
+          sold_items (
+            quantity,
+            price_at_time,
+            item_name,
+            item_code,
+            items (
+              id,
+              name,
+              code,
+              unit
+            )
           )
-        )
-      `)
-      .not('customer_id', 'is', null)
+        `)
+        .not('customer_id', 'is', null)
+        .order('id')
+        .range(from, to)
+    )
   ])
 
   if (custError || salesError) {
@@ -73,7 +80,12 @@ export default async function CustomersPage() {
 
     customerSales.forEach((sale) => {
       sale.sold_items?.forEach((si: any) => {
-        const item = si.items
+        // If the item was deleted later, fall back to the name/code saved on the sale line.
+        const item =
+          si.items ??
+          (si.item_code
+            ? { id: `deleted:${si.item_code}`, name: si.item_name || si.item_code, code: si.item_code, unit: 'Pcs' }
+            : null)
         if (!item) return
 
         const current = productMap.get(item.id) || {
