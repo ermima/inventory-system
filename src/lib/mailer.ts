@@ -27,7 +27,7 @@ export function mailerConfigProblem(s: AppSettings, password: string | null): st
 export async function sendMail(
   s: AppSettings,
   password: string,
-  mail: { to: string[]; subject: string; text: string; attachment?: { filename: string; content: Buffer } }
+  mail: { to: string[]; subject: string; text: string; replyTo?: string; attachment?: { filename: string; content: Buffer } }
 ): Promise<void> {
   const transporter = nodemailer.createTransport({
     host: s.smtp_host!,
@@ -44,6 +44,7 @@ export async function sendMail(
     to: mail.to,
     subject: mail.subject,
     text: mail.text,
+    ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
     attachments: mail.attachment ? [{ filename: mail.attachment.filename, content: mail.attachment.content, contentType: 'application/zip' }] : [],
   })
 }

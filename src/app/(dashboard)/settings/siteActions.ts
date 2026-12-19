@@ -8,7 +8,7 @@ import { logActivity } from '@/lib/activity'
 import { SITE_CACHE_TAG, getSiteContentFresh } from '@/lib/siteData'
 import { extractMapEmbed, imageUrlsOf, normalizeContent, type SiteContent } from '@/lib/siteContent'
 
-type Result = { ok: boolean; message: string; content?: SiteContent; url?: string }
+type Result = { ok: boolean; message: string; content?: SiteContent; url?: string; names?: string[] }
 const fail = (message: string): Result => ({ ok: false, message })
 
 const MAX_IMAGE_BYTES = 1_000_000
@@ -108,7 +108,7 @@ export async function saveWebsiteAction(input: unknown): Promise<Result> {
 
   logActivity({ action: 'settings.website', entity: 'website', summary: 'Updated the public website' })
   updateTag(SITE_CACHE_TAG)
-  revalidatePath('/site')
+  revalidatePath('/site', 'layout')
   return { ok: true, message: 'Website saved. Visitors see the change now.', content }
 }
 
@@ -131,6 +131,33 @@ export async function resetWebsiteAction(): Promise<Result> {
 
   logActivity({ action: 'settings.website', entity: 'website', summary: 'Reset the public website to the default text and pictures' })
   updateTag(SITE_CACHE_TAG)
-  revalidatePath('/site')
+  revalidatePath('/site', 'layout')
   return { ok: true, message: 'The website was reset to the default.', content: normalizeContent({}) }
+}
+
+/**
+ * Item names from the inventory, so the manager can start product pages from them.
+ * Only names are returned (never prices, costs or stock), and nothing is changed.
+ */
+export async function listInventoryNamesAction(): Promise<Result> {
+  const access = await requireSettingsAccess()
+  if (!access.ok) return fail(access.error)
+
+  const { data, error } = await createAdminClient()
+    .from('items')
+    .select('name')
+    .eq('is_active', true)
+    .limit(2000)
+    .abortSignal(AbortSignal.timeout(8000))
+  if (error) return fail(`Could not read the inventory: ${error.message}`)
+
+  const seen = new Map<string, string>()
+  for (const row of (data ?? []) as { name: string | null }[]) {
+    const name = (row.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+    if (!name) continue
+    const key = name.toLowerCase()
+    if (!seen.has(key)) seen.set(key, name.charAt(0).toUpperCase() + name.slice(1))
+  }
+  const names = [...seen.values()].sort((a, b) => a.localeCompare(b)).slice(0, 300)
+  return { ok: true, message: `${names.length} item names found.`, names }
 }

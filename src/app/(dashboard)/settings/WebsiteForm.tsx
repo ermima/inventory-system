@@ -1,143 +1,99 @@
 // src/app/(dashboard)/settings/WebsiteForm.tsx
 'use client'
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, ImagePlus, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ExternalLink, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
 import {
   DEFAULT_IMAGES,
   DEFAULT_LOGO,
   ICON_KEYS,
   ICON_LABELS,
+  type IconItem,
   type IconKey,
   type SiteContent,
 } from '@/lib/siteContent'
-import { resetWebsiteAction, saveWebsiteAction, uploadSiteImageAction } from './siteActions'
-import { shrinkImage } from './imageTools'
+import { resetWebsiteAction, saveWebsiteAction } from './siteActions'
+import ProductsEditor from './ProductsEditor'
+import { Field, Notice, PicturePicker, Section, addBtn, iconBtn, input, move } from './websiteUi'
 
-const input = 'w-full p-3 sm:p-2.5 text-base sm:text-sm border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-white'
-const iconBtn = 'inline-flex h-9 w-9 items-center justify-center rounded-lg border bg-white text-gray-500 hover:border-brand hover:text-brand disabled:opacity-30'
+type HeadingSection = 'products' | 'industries' | 'capabilities' | 'quality' | 'credentials' | 'why'
+type ItemSection = 'industries' | 'capabilities' | 'quality' | 'why'
+type Upd = (fn: (d: SiteContent) => void) => void
 
-function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
+/** Small heading, heading and text under it: the same three boxes for several sections. */
+function HeadingFields({ c, upd, section }: { c: SiteContent; upd: Upd; section: HeadingSection }) {
+  const s = c[section]
   return (
-    <label className="block">
-      <span className="block text-sm font-medium text-gray-700 mb-1">{label}</span>
-      {children}
-      {help && <span className="block text-xs text-gray-500 mt-1">{help}</span>}
-    </label>
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Small heading">
+          <input className={input} value={s.eyebrow} maxLength={80} onChange={(e) => upd((d) => void (d[section].eyebrow = e.target.value))} />
+        </Field>
+        <Field label="Heading *">
+          <input className={input} value={s.title} maxLength={160} onChange={(e) => upd((d) => void (d[section].title = e.target.value))} />
+        </Field>
+      </div>
+      <Field label="Text under the heading">
+        <input className={input} value={s.subtitle} maxLength={300} onChange={(e) => upd((d) => void (d[section].subtitle = e.target.value))} />
+      </Field>
+    </>
   )
 }
 
-function Section({ title, hint, defaultOpen, children }: { title: string; hint: string; defaultOpen?: boolean; children: ReactNode }) {
+/** A list of points that each have an icon, a title and a short text (industries, manufacturing steps, safety, strengths). */
+function IconItemsEditor({ c, upd, section, max, noun }: { c: SiteContent; upd: Upd; section: ItemSection; max: number; noun: string }) {
+  const items = c[section].items
   return (
-    <details open={defaultOpen} className="group bg-white rounded-xl border shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 sm:p-5">
-        <span>
-          <span className="block font-semibold text-gray-900">{title}</span>
-          <span className="block text-xs text-gray-500 mt-0.5">{hint}</span>
-        </span>
-        <ChevronDown className="h-5 w-5 shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="space-y-4 border-t p-4 sm:p-5">{children}</div>
-    </details>
-  )
-}
-
-function move<T>(list: T[], i: number, dir: -1 | 1): T[] {
-  const j = i + dir
-  if (j < 0 || j >= list.length) return list
-  const copy = list.slice()
-  ;[copy[i], copy[j]] = [copy[j], copy[i]]
-  return copy
-}
-
-/** One picture: shows what visitors see now (your picture or the default) and lets you change it. */
-function PicturePicker({
-  label,
-  help,
-  value,
-  fallback,
-  slot,
-  maxSide,
-  mode,
-  onChange,
-  onNote,
-  contain,
-}: {
-  label: string
-  help: string
-  value: string | null
-  fallback?: string
-  slot: 'logo' | 'hero' | 'about' | 'cta' | 'product'
-  maxSide: number
-  mode: 'photo' | 'logo'
-  onChange: (url: string | null) => void
-  onNote: (n: { ok: boolean; text: string }) => void
-  contain?: boolean
-}) {
-  const fileInput = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const shown = value ?? fallback ?? null
-
-  const choose = async (file: File | undefined) => {
-    if (!file) return
-    setBusy(true)
-    try {
-      const small = await shrinkImage(file, maxSide, mode)
-      const form = new FormData()
-      form.set('file', small)
-      const r = await uploadSiteImageAction(slot, form)
-      if (r.ok && r.url) onChange(r.url)
-      onNote({ ok: r.ok, text: r.message })
-    } catch (e) {
-      onNote({ ok: false, text: e instanceof Error ? e.message : 'Upload failed.' })
-    } finally {
-      setBusy(false)
-      if (fileInput.current) fileInput.current.value = ''
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border bg-gray-50 p-3 sm:flex-row sm:items-center">
-      <div
-        className={`h-28 w-full shrink-0 rounded-lg border border-dashed bg-white bg-center sm:w-48 ${contain ? 'bg-contain bg-no-repeat' : 'bg-cover'}`}
-        style={shown ? { backgroundImage: `url("${shown}")` } : undefined}
-        role="img"
-        aria-label={label}
-      >
-        {!shown && (
-          <div className="flex h-full items-center justify-center">
-            <ImagePlus className="h-6 w-6 text-gray-300" />
+    <div className="space-y-3">
+      {items.map((w, i) => (
+        <div key={i} className="space-y-3 rounded-xl border bg-gray-50 p-3 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-gray-700">
+              {noun} {i + 1}
+            </p>
+            <div className="flex gap-1.5">
+              <button type="button" aria-label="Move up" disabled={i === 0} className={iconBtn} onClick={() => upd((d) => void (d[section].items = move(d[section].items, i, -1)))}>
+                <ArrowUp className="h-4 w-4" />
+              </button>
+              <button type="button" aria-label="Move down" disabled={i === items.length - 1} className={iconBtn} onClick={() => upd((d) => void (d[section].items = move(d[section].items, i, 1)))}>
+                <ArrowDown className="h-4 w-4" />
+              </button>
+              <button type="button" aria-label={`Remove ${noun.toLowerCase()}`} className={iconBtn} onClick={() => upd((d) => void d[section].items.splice(i, 1))}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-gray-900">{label}</p>
-        <p className="text-xs text-gray-500 mt-0.5">{help}</p>
-        <p className="text-xs mt-1 font-medium text-gray-600">{value ? 'Your picture' : fallback ? 'Default picture (from the internet)' : 'No picture'}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => choose(e.target.files?.[0])} />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => fileInput.current?.click()}
-            className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold border rounded-lg bg-white hover:border-brand hover:text-brand disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
-            {value ? 'Change picture' : 'Upload picture'}
-          </button>
-          {value && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onChange(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-600 border border-red-100 rounded-lg hover:bg-red-50 disabled:opacity-50"
-            >
-              <Trash2 className="h-4 w-4" /> Use default
-            </button>
-          )}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <Field label="Title">
+                <input className={input} value={w.title} maxLength={160} onChange={(e) => upd((d) => void (d[section].items[i].title = e.target.value))} />
+              </Field>
+            </div>
+            <Field label="Icon">
+              <select className={input} value={w.icon} onChange={(e) => upd((d) => void (d[section].items[i].icon = e.target.value as IconKey))}>
+                {ICON_KEYS.map((k) => (
+                  <option key={k} value={k}>
+                    {ICON_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label="Description">
+            <textarea className={input} rows={2} maxLength={300} value={w.text} onChange={(e) => upd((d) => void (d[section].items[i].text = e.target.value))} />
+          </Field>
         </div>
-      </div>
+      ))}
+      {items.length < max && (
+        <button
+          type="button"
+          onClick={() => upd((d) => void d[section].items.push({ title: '', text: '', icon: 'award' } satisfies IconItem))}
+          className={addBtn}
+        >
+          <Plus className="h-4 w-4" /> Add a {noun.toLowerCase()}
+        </button>
+      )}
     </div>
   )
 }
@@ -150,7 +106,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
   const [pending, startTransition] = useTransition()
   const dirty = JSON.stringify(c) !== baseline
 
-  const upd = (fn: (d: SiteContent) => void) =>
+  const upd: Upd = (fn) =>
     setC((prev) => {
       const d = structuredClone(prev)
       fn(d)
@@ -180,7 +136,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
   }
 
   const reset = () => {
-    if (!window.confirm('Put the default text and pictures back on the whole website? Your own text and pictures will be removed.')) return
+    if (!window.confirm('Put the default text and pictures back on the whole website? Your own text, products and pictures will be removed.')) return
     setNote(null)
     startTransition(async () => {
       const r = await resetWebsiteAction()
@@ -193,7 +149,8 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
     })
   }
 
-  const overlay = c.hero.darkness / 100
+  const overlay = Math.min(c.hero.darkness, 80) / 100
+  const visible = c.products.items.filter((p) => p.published).length
 
   return (
     <div className="space-y-4">
@@ -204,8 +161,8 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
       )}
 
       <div className="rounded-xl border bg-white p-4 text-sm text-gray-600 shadow-sm">
-        This is the public website that visitors see at your main address. Change the text, pictures and contact details here and press{' '}
-        <b>Save website</b>. Pictures marked <i>default</i> come from the internet until you upload your own.
+        This is the public website that visitors see at your main address. Change the text, products, pictures and contact details here and press{' '}
+        <b>Save website</b>. Pictures marked <i>default</i> come from the internet until you upload your own. A section with no points is hidden on the website.
       </div>
 
       <Section title="Company and logo" hint="Name, logo, search-engine text" defaultOpen>
@@ -253,21 +210,15 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
             <input
               type="range"
               min={30}
-              max={90}
+              max={80}
               step={5}
               value={c.hero.darkness}
               onChange={(e) => upd((d) => void (d.hero.darkness = Number(e.target.value)))}
               className="w-full accent-[var(--color-brand)]"
             />
           </Field>
-          <div
-            className="mt-3 overflow-hidden rounded-xl bg-cover bg-center"
-            style={{ backgroundImage: `url("${c.hero.image_url ?? DEFAULT_IMAGES.hero}")`, backgroundColor: '#00407f' }}
-          >
-            <div
-              className="p-5"
-              style={{ background: `linear-gradient(100deg, rgba(0,42,85,${overlay}) 0%, rgba(0,64,127,${(overlay * 0.82).toFixed(3)}) 48%, rgba(0,64,127,${(overlay * 0.4).toFixed(3)}) 100%)` }}
-            >
+          <div className="mt-3 overflow-hidden rounded-xl bg-cover bg-center" style={{ backgroundImage: `url("${c.hero.image_url ?? DEFAULT_IMAGES.hero}")`, backgroundColor: '#00407f' }}>
+            <div className="p-5" style={{ backgroundColor: `rgba(0,42,85,${overlay})` }}>
               <p className="text-[10px] font-bold uppercase tracking-widest text-white/80">{c.hero.eyebrow}</p>
               <p className="mt-1 max-w-sm text-lg font-extrabold leading-tight text-white">{c.hero.title}</p>
               <p className="mt-1 max-w-sm text-xs text-white/80 line-clamp-2">{c.hero.subtitle}</p>
@@ -287,10 +238,10 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
           <Field label="First button text">
             <input className={input} value={c.hero.primary_label} maxLength={40} onChange={(e) => upd((d) => void (d.hero.primary_label = e.target.value))} />
           </Field>
-          <Field label="First button goes to" help="#products, #about, #contact, or a full https:// link">
+          <Field label="First button goes to" help="#products, #about, #quote, #contact, or a full https:// link">
             <input className={input} value={c.hero.primary_href} maxLength={300} onChange={(e) => upd((d) => void (d.hero.primary_href = e.target.value))} />
           </Field>
-          <Field label="Second button text (also the button in the top bar)">
+          <Field label="Second button text">
             <input className={input} value={c.hero.secondary_label} maxLength={40} onChange={(e) => upd((d) => void (d.hero.secondary_label = e.target.value))} />
           </Field>
           <Field label="Second button goes to">
@@ -299,7 +250,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
         </div>
       </Section>
 
-      <Section title="Numbers" hint="Optional, for example &quot;10+ Years&quot;. Leave empty to hide this strip.">
+      <Section title="Numbers" hint="Optional, for example &quot;10+ Years&quot;. Only add figures that are true. Leave empty to hide this strip.">
         {c.stats.map((s, i) => (
           <div key={i} className="flex flex-wrap items-end gap-2">
             <div className="w-28">
@@ -309,7 +260,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
             </div>
             <div className="min-w-[10rem] flex-1">
               <Field label="Label">
-                <input className={input} value={s.label} maxLength={50} placeholder="Happy customers" onChange={(e) => upd((d) => void (d.stats[i].label = e.target.value))} />
+                <input className={input} value={s.label} maxLength={50} placeholder="Products" onChange={(e) => upd((d) => void (d.stats[i].label = e.target.value))} />
               </Field>
             </div>
             <button type="button" aria-label="Remove" className={iconBtn} onClick={() => upd((d) => void d.stats.splice(i, 1))}>
@@ -318,7 +269,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
           </div>
         ))}
         {c.stats.length < 4 && (
-          <button type="button" onClick={() => upd((d) => void d.stats.push({ value: '', label: '' }))} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold hover:border-brand hover:text-brand">
+          <button type="button" onClick={() => upd((d) => void d.stats.push({ value: '', label: '' }))} className={addBtn}>
             <Plus className="h-4 w-4" /> Add a number
           </button>
         )}
@@ -348,7 +299,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
               </div>
             ))}
             {c.about.points.length < 6 && (
-              <button type="button" onClick={() => upd((d) => void d.about.points.push(''))} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold hover:border-brand hover:text-brand">
+              <button type="button" onClick={() => upd((d) => void d.about.points.push(''))} className={addBtn}>
                 <Plus className="h-4 w-4" /> Add a point
               </button>
             )}
@@ -367,162 +318,90 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
         />
       </Section>
 
-      <Section title="Products" hint="Cards for what you make (up to 8)">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Small heading">
-            <input className={input} value={c.products.eyebrow} maxLength={80} onChange={(e) => upd((d) => void (d.products.eyebrow = e.target.value))} />
-          </Field>
-          <Field label="Heading *">
-            <input className={input} value={c.products.title} maxLength={160} onChange={(e) => upd((d) => void (d.products.title = e.target.value))} />
-          </Field>
-        </div>
-        <Field label="Text under the heading">
-          <input className={input} value={c.products.subtitle} maxLength={300} onChange={(e) => upd((d) => void (d.products.subtitle = e.target.value))} />
-        </Field>
+      <Section title="Products" hint={`The product catalogue: ${visible} shown on the website, ${c.products.items.length - visible} hidden`} defaultOpen>
+        <HeadingFields c={c} upd={upd} section="products" />
+        <ProductsEditor c={c} upd={upd} onNote={setNote} />
+      </Section>
+
+      <Section title="Industries and applications" hint="Where your products are used (up to 8). Remove all to hide the section.">
+        <HeadingFields c={c} upd={upd} section="industries" />
+        <IconItemsEditor c={c} upd={upd} section="industries" max={8} noun="Industry" />
+      </Section>
+
+      <Section title="Manufacturing" hint="How your products are made (up to 6). Remove all to hide the section.">
+        <Notice>Describe only what is true for your plant. Do not claim machines, capacity or standards you do not have.</Notice>
+        <HeadingFields c={c} upd={upd} section="capabilities" />
+        <IconItemsEditor c={c} upd={upd} section="capabilities" max={6} noun="Step" />
+      </Section>
+
+      <Section title="Safety and quality" hint="Safe-use advice and quality practices (up to 6). Remove all to hide the section.">
+        <HeadingFields c={c} upd={upd} section="quality" />
+        <IconItemsEditor c={c} upd={upd} section="quality" max={6} noun="Point" />
+      </Section>
+
+      <Section title="Licences and certificates" hint="Optional. Hidden until you add something.">
+        <Notice>Add only real licences, registrations, certificates or partners that you can show on request (for example a trade licence or a quality certificate).</Notice>
+        <HeadingFields c={c} upd={upd} section="credentials" />
         <div className="space-y-3">
-          {c.products.items.map((p, i) => (
-            <div key={i} className="space-y-3 rounded-xl border bg-gray-50 p-3 sm:p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-gray-700">Product {i + 1}</p>
-                <div className="flex gap-1.5">
-                  <button type="button" aria-label="Move up" disabled={i === 0} className={iconBtn} onClick={() => upd((d) => void (d.products.items = move(d.products.items, i, -1)))}>
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
-                  <button type="button" aria-label="Move down" disabled={i === c.products.items.length - 1} className={iconBtn} onClick={() => upd((d) => void (d.products.items = move(d.products.items, i, 1)))}>
-                    <ArrowDown className="h-4 w-4" />
-                  </button>
-                  <button type="button" aria-label="Remove product" className={iconBtn} onClick={() => upd((d) => void d.products.items.splice(i, 1))}>
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <Field label="Name">
-                    <input className={input} value={p.title} maxLength={160} onChange={(e) => upd((d) => void (d.products.items[i].title = e.target.value))} />
-                  </Field>
-                </div>
-                <Field label="Icon">
-                  <select className={input} value={p.icon} onChange={(e) => upd((d) => void (d.products.items[i].icon = e.target.value as IconKey))}>
-                    {ICON_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {ICON_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
+          {c.credentials.items.map((it, i) => (
+            <div key={i} className="flex flex-wrap items-end gap-2 rounded-xl border bg-gray-50 p-3">
+              <div className="min-w-[10rem] flex-1">
+                <Field label="Name">
+                  <input className={input} value={it.label} maxLength={80} placeholder="e.g. Trade licence" onChange={(e) => upd((d) => void (d.credentials.items[i].label = e.target.value))} />
                 </Field>
               </div>
-              <Field label="Description">
-                <textarea className={input} rows={2} maxLength={400} value={p.text} onChange={(e) => upd((d) => void (d.products.items[i].text = e.target.value))} />
-              </Field>
-              <PicturePicker
-                label="Product picture (optional)"
-                help="If you add one, it is shown at the top of the card."
-                value={p.image_url}
-                slot="product"
-                maxSide={900}
-                mode="photo"
-                onChange={(u) => upd((d) => void (d.products.items[i].image_url = u))}
-                onNote={setNote}
-              />
+              <div className="min-w-[10rem] flex-[2]">
+                <Field label="Details">
+                  <input className={input} value={it.text} maxLength={200} placeholder="e.g. Issued by ... , valid until ..." onChange={(e) => upd((d) => void (d.credentials.items[i].text = e.target.value))} />
+                </Field>
+              </div>
+              <button type="button" aria-label="Remove" className={iconBtn} onClick={() => upd((d) => void d.credentials.items.splice(i, 1))}>
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           ))}
-          {c.products.items.length < 8 && (
-            <button
-              type="button"
-              onClick={() => upd((d) => void d.products.items.push({ title: '', text: '', icon: 'package', image_url: null }))}
-              className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold hover:border-brand hover:text-brand"
-            >
-              <Plus className="h-4 w-4" /> Add a product
+          {c.credentials.items.length < 8 && (
+            <button type="button" onClick={() => upd((d) => void d.credentials.items.push({ label: '', text: '' }))} className={addBtn}>
+              <Plus className="h-4 w-4" /> Add a licence or certificate
             </button>
           )}
         </div>
       </Section>
 
       <Section title="Why choose us" hint="Your strengths (up to 6). Remove all to hide the section.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Small heading">
-            <input className={input} value={c.why.eyebrow} maxLength={80} onChange={(e) => upd((d) => void (d.why.eyebrow = e.target.value))} />
-          </Field>
-          <Field label="Heading *">
-            <input className={input} value={c.why.title} maxLength={160} onChange={(e) => upd((d) => void (d.why.title = e.target.value))} />
-          </Field>
-        </div>
-        <Field label="Text under the heading">
-          <input className={input} value={c.why.subtitle} maxLength={300} onChange={(e) => upd((d) => void (d.why.subtitle = e.target.value))} />
-        </Field>
-        <div className="space-y-3">
-          {c.why.items.map((w, i) => (
-            <div key={i} className="space-y-3 rounded-xl border bg-gray-50 p-3 sm:p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-gray-700">Point {i + 1}</p>
-                <div className="flex gap-1.5">
-                  <button type="button" aria-label="Move up" disabled={i === 0} className={iconBtn} onClick={() => upd((d) => void (d.why.items = move(d.why.items, i, -1)))}>
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
-                  <button type="button" aria-label="Move down" disabled={i === c.why.items.length - 1} className={iconBtn} onClick={() => upd((d) => void (d.why.items = move(d.why.items, i, 1)))}>
-                    <ArrowDown className="h-4 w-4" />
-                  </button>
-                  <button type="button" aria-label="Remove point" className={iconBtn} onClick={() => upd((d) => void d.why.items.splice(i, 1))}>
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <Field label="Title">
-                    <input className={input} value={w.title} maxLength={160} onChange={(e) => upd((d) => void (d.why.items[i].title = e.target.value))} />
-                  </Field>
-                </div>
-                <Field label="Icon">
-                  <select className={input} value={w.icon} onChange={(e) => upd((d) => void (d.why.items[i].icon = e.target.value as IconKey))}>
-                    {ICON_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {ICON_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-              <Field label="Description">
-                <textarea className={input} rows={2} maxLength={300} value={w.text} onChange={(e) => upd((d) => void (d.why.items[i].text = e.target.value))} />
-              </Field>
-            </div>
-          ))}
-          {c.why.items.length < 6 && (
-            <button type="button" onClick={() => upd((d) => void d.why.items.push({ title: '', text: '', icon: 'award' }))} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold hover:border-brand hover:text-brand">
-              <Plus className="h-4 w-4" /> Add a point
-            </button>
-          )}
-        </div>
+        <HeadingFields c={c} upd={upd} section="why" />
+        <IconItemsEditor c={c} upd={upd} section="why" max={6} noun="Point" />
       </Section>
 
-      <Section title="Quote banner" hint="The coloured strip before the contact section">
-        <Field label="Heading *">
-          <input className={input} value={c.cta.title} maxLength={160} onChange={(e) => upd((d) => void (d.cta.title = e.target.value))} />
-        </Field>
-        <Field label="Text">
-          <input className={input} value={c.cta.text} maxLength={300} onChange={(e) => upd((d) => void (d.cta.text = e.target.value))} />
-        </Field>
+      <Section title="Quote and enquiry section" hint="The section with the enquiry form">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Button text">
-            <input className={input} value={c.cta.button_label} maxLength={40} onChange={(e) => upd((d) => void (d.cta.button_label = e.target.value))} />
+          <Field label="Small heading">
+            <input className={input} value={c.cta.eyebrow} maxLength={80} onChange={(e) => upd((d) => void (d.cta.eyebrow = e.target.value))} />
           </Field>
-          <Field label="Button goes to">
-            <input className={input} value={c.cta.button_href} maxLength={300} onChange={(e) => upd((d) => void (d.cta.button_href = e.target.value))} />
+          <Field label="Heading *">
+            <input className={input} value={c.cta.title} maxLength={160} onChange={(e) => upd((d) => void (d.cta.title = e.target.value))} />
           </Field>
         </div>
+        <Field label="Text">
+          <textarea className={input} rows={2} maxLength={300} value={c.cta.text} onChange={(e) => upd((d) => void (d.cta.text = e.target.value))} />
+        </Field>
         <PicturePicker
-          label="Banner background picture"
-          help="Shown behind the blue colour."
+          label="Background picture of the left panel"
+          help="Shown softly behind the dark blue colour."
           value={c.cta.image_url}
           fallback={DEFAULT_IMAGES.cta}
           slot="cta"
-          maxSide={1920}
+          maxSide={1600}
           mode="photo"
           onChange={(u) => upd((d) => void (d.cta.image_url = u))}
           onNote={setNote}
         />
+        <Field
+          label="E-mail address that receives enquiries"
+          help="Leave empty to use the contact e-mail below. Every enquiry is also saved in Settings > Enquiries. E-mail alerts need the sender set up in Settings > Backup."
+        >
+          <input className={input} type="email" inputMode="email" value={c.enquiry.notify_email} maxLength={120} onChange={(e) => upd((d) => void (d.enquiry.notify_email = e.target.value))} />
+        </Field>
       </Section>
 
       <Section title="Contact details" hint="Address, phone, e-mail, hours, map and social links" defaultOpen>
@@ -552,7 +431,7 @@ export default function WebsiteForm({ initial, available }: { initial: SiteConte
               </div>
             ))}
             {c.contact.phones.length < 4 && (
-              <button type="button" onClick={() => upd((d) => void d.contact.phones.push(''))} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold hover:border-brand hover:text-brand">
+              <button type="button" onClick={() => upd((d) => void d.contact.phones.push(''))} className={addBtn}>
                 <Plus className="h-4 w-4" /> Add a phone number
               </button>
             )}

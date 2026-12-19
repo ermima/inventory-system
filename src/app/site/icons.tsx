@@ -1,5 +1,25 @@
 // src/app/site/icons.tsx
-import { Award, Droplets, Factory, FlaskConical, Leaf, Package, Recycle, ShieldCheck, SprayCan, Sparkles, Truck, Users, type LucideIcon } from 'lucide-react'
+import {
+  Award,
+  Building2,
+  ClipboardCheck,
+  Droplets,
+  Factory,
+  FlaskConical,
+  Gauge,
+  HeartPulse,
+  House,
+  Leaf,
+  Package,
+  Recycle,
+  ShieldCheck,
+  SprayCan,
+  Sparkles,
+  Truck,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react'
 import type { IconKey } from '@/lib/siteContent'
 
 export const ICONS: Record<IconKey, LucideIcon> = {
@@ -15,4 +35,10 @@ export const ICONS: Record<IconKey, LucideIcon> = {
   package: Package,
   recycle: Recycle,
   sparkles: Sparkles,
+  home: House,
+  building: Building2,
+  health: HeartPulse,
+  wrench: Wrench,
+  gauge: Gauge,
+  clipboard: ClipboardCheck,
 }

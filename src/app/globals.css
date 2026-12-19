@@ -16,6 +16,11 @@
   --color-sun-ink: #0f2742;
 }
 
+/* Headline font of the public website (loaded in src/app/site/layout.tsx). */
+@theme inline {
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
 @layer base {
   body {
     @apply bg-gray-50 text-gray-900;

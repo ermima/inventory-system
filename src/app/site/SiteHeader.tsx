@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Menu, X } from 'lucide-react'
+import { Menu, Phone, X } from 'lucide-react'
 
 export interface NavLink {
   href: string
@@ -17,6 +17,8 @@ export default function SiteHeader({
   ctaLabel,
   ctaHref,
   showStaffLogin,
+  homeHref,
+  phoneHref,
 }: {
   name: string
   logoUrl: string
@@ -24,6 +26,9 @@ export default function SiteHeader({
   ctaLabel: string
   ctaHref: string
   showStaffLogin: boolean
+  /** "#top" on the home page, "/site" on other pages. */
+  homeHref: string
+  phoneHref?: string
 }) {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -42,85 +47,86 @@ export default function SiteHeader({
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
-  return (
-    <header
-      className={`sticky top-0 z-50 bg-white/95 backdrop-blur transition-shadow ${scrolled ? 'shadow-[0_2px_16px_rgba(0,42,85,0.10)]' : 'border-b border-slate-100'}`}
-    >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-20 sm:px-6 lg:px-8">
-        <a href="#top" className="flex shrink-0 items-center" aria-label={`${name} - home`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logoUrl} alt={name} className="h-10 w-auto max-w-[200px] object-contain sm:h-12 sm:max-w-[260px]" />
-        </a>
+  const linkClass =
+    'relative px-3 py-2 text-[15px] font-medium text-slate-700 transition-colors hover:text-sun-navy focus-visible:outline-2 focus-visible:outline-sun-blue after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:origin-left after:scale-x-0 after:bg-sun-yellow after:transition-transform hover:after:scale-x-100'
 
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
+  return (
+    <header className={`sticky top-0 z-50 border-b bg-white transition-shadow ${scrolled ? 'border-slate-200 shadow-[0_2px_14px_rgba(0,42,85,0.08)]' : 'border-slate-200'}`}>
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[76px] lg:px-8">
+        <Link href={homeHref} className="flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-sun-blue" aria-label={`${name} - home`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logoUrl} alt={name} className="h-9 w-auto max-w-[190px] object-contain sm:h-11 sm:max-w-[250px]" />
+        </Link>
+
+        <nav className="hidden items-center lg:flex" aria-label="Main">
           {links.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className="rounded-md px-3 py-2 text-sm font-semibold text-sun-ink/80 transition-colors hover:bg-sun-sky hover:text-sun-navy focus-visible:outline-2 focus-visible:outline-sun-blue"
-            >
+            <Link key={l.href} href={l.href} className={linkClass}>
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
         <div className="flex items-center gap-2">
           {showStaffLogin && (
-            <Link
-              href="/login"
-              className="hidden rounded-md px-3 py-2 text-sm font-semibold text-sun-ink/60 transition-colors hover:text-sun-navy sm:inline-block"
-            >
+            <Link href="/login" className="hidden px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:text-sun-navy xl:inline-block">
               Staff login
             </Link>
           )}
-          {ctaLabel && ctaHref && (
+          {phoneHref && (
             <a
+              href={phoneHref}
+              aria-label="Call us"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 text-sun-navy hover:bg-sun-sky focus-visible:outline-2 focus-visible:outline-sun-blue sm:hidden"
+            >
+              <Phone className="h-5 w-5" aria-hidden />
+            </a>
+          )}
+          {ctaLabel && ctaHref && (
+            <Link
               href={ctaHref}
-              className="hidden items-center gap-2 rounded-lg bg-sun-navy px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-sun-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sun-blue sm:inline-flex"
+              className="hidden items-center rounded-md bg-sun-navy px-5 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-sun-navy-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sun-blue sm:inline-flex"
             >
               {ctaLabel}
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </a>
+            </Link>
           )}
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-sun-navy lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 text-sun-navy hover:bg-sun-sky focus-visible:outline-2 focus-visible:outline-sun-blue lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? 'Close menu' : 'Open menu'}
           >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
           </button>
         </div>
       </div>
 
       {open && (
-        <div id="mobile-menu" className="border-t border-slate-100 bg-white lg:hidden">
+        <div id="mobile-menu" className="border-t border-slate-200 bg-white lg:hidden">
           <nav className="mx-auto flex max-w-7xl flex-col px-4 py-3 sm:px-6" aria-label="Mobile">
             {links.map((l) => (
-              <a
+              <Link
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                className="rounded-lg px-3 py-3.5 text-base font-semibold text-sun-ink hover:bg-sun-sky"
+                className="border-b border-slate-100 px-1 py-4 text-base font-medium text-slate-800 last:border-0 hover:text-sun-navy"
               >
                 {l.label}
-              </a>
+              </Link>
             ))}
-            <div className="mt-2 flex flex-col gap-2 border-t border-slate-100 pt-3">
+            <div className="mt-3 flex flex-col gap-2 pb-2">
               {ctaLabel && ctaHref && (
-                <a
+                <Link
                   href={ctaHref}
                   onClick={() => setOpen(false)}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-sun-navy px-5 py-3.5 text-base font-bold text-white"
+                  className="inline-flex items-center justify-center rounded-md bg-sun-navy px-5 py-3.5 text-base font-semibold text-white"
                 >
                   {ctaLabel}
-                  <ArrowRight className="h-4 w-4" aria-hidden />
-                </a>
+                </Link>
               )}
               {showStaffLogin && (
-                <Link href="/login" className="rounded-lg px-3 py-3 text-center text-sm font-semibold text-sun-ink/60">
+                <Link href="/login" className="px-3 py-2 text-center text-sm font-medium text-slate-500">
                   Staff login
                 </Link>
               )}

@@ -4,8 +4,15 @@
 //
 // The website always works: whatever is missing or broken in the database is replaced
 // by the defaults below, so a visitor never sees an empty or crashed page.
+//
+// Text written for the default site says only what is true of any manufacturer of
+// sanitation and industrial chemicals. It contains no certifications, customer numbers,
+// testimonials or achievements: those appear only when the manager types them in.
 
-export const ICON_KEYS = ['spray', 'flask', 'droplets', 'factory', 'shield', 'leaf', 'truck', 'users', 'award', 'package', 'recycle', 'sparkles'] as const
+export const ICON_KEYS = [
+  'spray', 'flask', 'droplets', 'factory', 'shield', 'leaf', 'truck', 'users', 'award', 'package', 'recycle', 'sparkles',
+  'home', 'building', 'health', 'wrench', 'gauge', 'clipboard',
+] as const
 export type IconKey = (typeof ICON_KEYS)[number]
 
 export const ICON_LABELS: Record<IconKey, string> = {
@@ -21,6 +28,12 @@ export const ICON_LABELS: Record<IconKey, string> = {
   package: 'Package',
   recycle: 'Recycle',
   sparkles: 'Sparkles / clean',
+  home: 'Home',
+  building: 'Building / hotel',
+  health: 'Health care',
+  wrench: 'Tools / workshop',
+  gauge: 'Gauge',
+  clipboard: 'Checklist',
 }
 
 /** Free-to-use photos (Pexels licence) shown until the manager uploads their own. */
@@ -37,19 +50,39 @@ export interface StatItem {
   value: string
   label: string
 }
+export interface SpecRow {
+  label: string
+  value: string
+}
 export interface ProductItem {
-  title: string
-  text: string
+  /** Address of the product page: /site/products/<slug> */
+  slug: string
+  name: string
+  category: string
+  /** One or two lines shown on the catalogue tile. */
+  summary: string
+  description: string
+  applications: string[]
+  packaging: string[]
+  specs: SpecRow[]
   icon: IconKey
   image_url: string | null
+  /** Hidden products are kept in Settings but not shown to visitors. */
+  published: boolean
 }
-export interface WhyItem {
+export interface IconItem {
   title: string
   text: string
   icon: IconKey
+}
+export interface CredentialItem {
+  label: string
+  text: string
 }
 
 export interface SiteContent {
+  /** Content format. Older saved content (no version) is upgraded when it is read. */
+  v: 2
   name: string
   logo_url: string | null
   seo: { title: string; description: string }
@@ -68,8 +101,17 @@ export interface SiteContent {
   stats: StatItem[]
   about: { eyebrow: string; title: string; text: string; points: string[]; image_url: string | null }
   products: { eyebrow: string; title: string; subtitle: string; items: ProductItem[] }
-  why: { eyebrow: string; title: string; subtitle: string; items: WhyItem[] }
-  cta: { title: string; text: string; button_label: string; button_href: string; image_url: string | null }
+  industries: { eyebrow: string; title: string; subtitle: string; items: IconItem[] }
+  capabilities: { eyebrow: string; title: string; subtitle: string; items: IconItem[] }
+  quality: { eyebrow: string; title: string; subtitle: string; items: IconItem[] }
+  credentials: { eyebrow: string; title: string; subtitle: string; items: CredentialItem[] }
+  why: { eyebrow: string; title: string; subtitle: string; items: IconItem[] }
+  /** The quote / enquiry section. */
+  cta: { eyebrow: string; title: string; text: string; image_url: string | null }
+  enquiry: {
+    /** Who receives an e-mail when a visitor sends an enquiry (falls back to the contact e-mail). */
+    notify_email: string
+  }
   contact: {
     eyebrow: string
     title: string
@@ -90,88 +132,118 @@ export interface SiteContent {
   show_staff_login: boolean
 }
 
+export const MAX_PRODUCTS = 40
+
+const product = (slug: string, name: string, category: string, summary: string, icon: IconKey): ProductItem => ({
+  slug,
+  name,
+  category,
+  summary,
+  description: '',
+  applications: [],
+  packaging: [],
+  specs: [],
+  icon,
+  image_url: null,
+  published: true,
+})
+
 export const DEFAULT_CONTENT: SiteContent = {
+  v: 2,
   name: 'Sunshine',
   logo_url: null,
   seo: {
     title: 'Sunshine | Sanitation & Industrial Chemical Manufacturer',
     description:
-      'Sunshine manufactures dependable sanitation, hygiene and industrial chemical products for homes, businesses and industry.',
+      'Sunshine manufactures sanitation, hygiene and industrial chemical products. Browse the product range and request a quote.',
   },
   hero: {
     eyebrow: 'Sanitation & Industrial Chemical Manufacturer',
-    title: 'Quality chemicals for a cleaner, safer world',
+    title: 'Chemical solutions for sanitation and industry',
     subtitle:
-      'We manufacture dependable sanitation, hygiene and industrial chemical products for homes, businesses and industry, made with care for people and the environment.',
+      'Sunshine manufactures sanitation and industrial chemical products. Browse our range, then request a quote or talk to our team about what you need.',
     image_url: null,
-    primary_label: 'Our products',
+    primary_label: 'Explore products',
     primary_href: '#products',
-    secondary_label: 'Contact us',
-    secondary_href: '#contact',
+    secondary_label: 'Request a quote',
+    secondary_href: '#quote',
     darkness: 70,
   },
   stats: [],
   about: {
-    eyebrow: 'About us',
-    title: 'A manufacturer you can rely on',
+    eyebrow: 'About Sunshine',
+    title: 'A chemical manufacturer for sanitation and industry',
     text:
-      'Sunshine is a manufacturer of sanitation and industrial chemical products. We combine careful formulation, consistent quality and dependable supply to help our customers keep their spaces clean, safe and productive.\n\nEvery product is made with attention to quality, safety and the environment.',
-    points: ['Consistent product quality', 'Reliable supply for businesses of every size', 'Responsible, safety-conscious production'],
+      'Sunshine manufactures sanitation and industrial chemical products for homes, businesses and industry.\n\nWhether you need a single product or a regular supply, tell us what you are looking for and our team will help you find the right product and pack size.',
+    points: ['Sanitation and industrial chemical product range', 'Bulk and repeat-order enquiries welcome', 'Product information and advice on request'],
     image_url: null,
   },
   products: {
-    eyebrow: 'What we make',
+    eyebrow: 'Product catalogue',
     title: 'Our products',
-    subtitle: 'A range of sanitation and industrial chemical solutions for every need.',
+    subtitle: 'Browse the range, open a product for details, and request a quote for the quantity you need.',
     items: [
-      {
-        title: 'Sanitation & hygiene',
-        text: 'Disinfectants, sanitisers and everyday hygiene products for homes, offices, hotels and public places.',
-        icon: 'spray',
-        image_url: null,
-      },
-      {
-        title: 'Industrial cleaning chemicals',
-        text: 'Strong degreasers, detergents and cleaners for factories, workshops and large facilities.',
-        icon: 'factory',
-        image_url: null,
-      },
-      {
-        title: 'Water & process chemicals',
-        text: 'Chemicals that support clean water and efficient industrial processes.',
-        icon: 'droplets',
-        image_url: null,
-      },
-      {
-        title: 'Bulk & custom supply',
-        text: 'Bulk orders and tailored formulations, packed to suit your business.',
-        icon: 'flask',
-        image_url: null,
-      },
+      product('sanitation-and-hygiene', 'Sanitation & hygiene', 'Sanitation', 'Disinfectants, sanitisers and everyday hygiene products for homes, offices, hotels and public places.', 'spray'),
+      product('industrial-cleaning-chemicals', 'Industrial cleaning chemicals', 'Industrial', 'Degreasers, detergents and cleaners for factories, workshops and large facilities.', 'factory'),
+      product('water-and-process-chemicals', 'Water & process chemicals', 'Water & process', 'Chemicals that support clean water and industrial processes.', 'droplets'),
+      product('bulk-and-custom-supply', 'Bulk & custom supply', 'Supply', 'Bulk orders and tailored requirements, packed to suit your business.', 'flask'),
     ],
   },
+  industries: {
+    eyebrow: 'Industries & applications',
+    title: 'Where our products are used',
+    subtitle: 'The settings our product range is designed for. Tell us about yours and we will suggest a suitable product.',
+    items: [
+      { title: 'Homes & retail', text: 'Everyday cleaning and hygiene.', icon: 'home' },
+      { title: 'Hotels & hospitality', text: 'Rooms, kitchens, laundry and public areas.', icon: 'building' },
+      { title: 'Health care & public facilities', text: 'Sanitation for clinics, schools and shared spaces.', icon: 'health' },
+      { title: 'Factories & workshops', text: 'Degreasing and heavy-duty cleaning.', icon: 'wrench' },
+      { title: 'Cosmetics & personal care', text: 'Surfactant and ingredient chemicals for formulators.', icon: 'flask' },
+    ],
+  },
+  capabilities: {
+    eyebrow: 'Manufacturing',
+    title: 'From raw material to finished product',
+    subtitle: 'How our products are made and supplied.',
+    items: [
+      { title: 'Formulation & blending', text: 'Our products are formulated and blended from raw materials at our plant.', icon: 'flask' },
+      { title: 'Filling & packing', text: 'Products are filled, labelled and packed in containers sized for retail and bulk customers.', icon: 'package' },
+      { title: 'Storage & dispatch', text: 'Finished goods are stored and dispatched to customers against confirmed orders.', icon: 'truck' },
+    ],
+  },
+  quality: {
+    eyebrow: 'Safety & responsible use',
+    title: 'Use chemicals safely',
+    subtitle: 'General guidance for handling cleaning and industrial chemicals. Always follow the label of the product you use.',
+    items: [
+      { title: 'Read the label', text: 'Follow the directions and precautions printed on the product label.', icon: 'clipboard' },
+      { title: 'Store safely', text: 'Keep products in their original closed containers, away from children, food and heat.', icon: 'shield' },
+      { title: 'Protect yourself', text: 'Wear suitable gloves and eye protection when handling concentrated chemicals.', icon: 'health' },
+      { title: 'Ask us first', text: 'For handling, dilution or application advice on a specific product, contact our team before you order.', icon: 'users' },
+    ],
+  },
+  credentials: { eyebrow: 'Trust & compliance', title: 'Licences, certificates and partners', subtitle: '', items: [] },
   why: {
     eyebrow: 'Why Sunshine',
     title: 'Why customers choose us',
-    subtitle: 'Quality, safety and service in everything we do.',
+    subtitle: '',
     items: [
-      { title: 'Consistent quality', text: 'Careful formulation and steady standards in every batch we make.', icon: 'award' },
-      { title: 'Safe & responsible', text: 'We take safety and the environment seriously in how we make and pack our products.', icon: 'leaf' },
-      { title: 'Reliable supply', text: 'Dependable availability and delivery for retailers and businesses.', icon: 'truck' },
-      { title: 'Friendly support', text: 'Our team is ready to help you choose the right product for your needs.', icon: 'users' },
+      { title: 'Direct from the manufacturer', text: 'You deal directly with the company that makes the product.', icon: 'factory' },
+      { title: 'From a few containers to bulk', text: 'Order a small quantity or arrange a regular bulk supply.', icon: 'package' },
+      { title: 'Practical advice', text: 'Tell us your application and we will help you choose a suitable product.', icon: 'users' },
     ],
   },
   cta: {
-    title: 'Need a quote or a bulk order?',
-    text: 'Tell us what you need and our team will get back to you.',
-    button_label: 'Contact us',
-    button_href: '#contact',
+    eyebrow: 'Request a quote',
+    title: 'Tell us what you need',
+    text: 'Send your requirements and our team will get back to you with a quotation, product advice or distribution details.',
     image_url: null,
   },
+  enquiry: { notify_email: '' },
   contact: {
     eyebrow: 'Contact',
-    title: 'Get in touch',
-    subtitle: 'We would love to hear from you.',
+    title: 'Contact our team',
+    subtitle: 'Call, message or visit us. We will be glad to help.',
     address: '',
     phones: [],
     email: '',
@@ -184,7 +256,7 @@ export const DEFAULT_CONTENT: SiteContent = {
     map_url: '',
     map_embed_url: '',
   },
-  footer: { text: 'Quality sanitation and industrial chemical products.' },
+  footer: { text: 'Sanitation and industrial chemical products.' },
   show_staff_login: true,
 }
 
@@ -199,11 +271,11 @@ function str(v: unknown, fallback: string, max: number): string {
 function optStr(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/\u0000/g, '').trim().slice(0, max) : ''
 }
-function arr<T>(v: unknown, max: number, each: (x: unknown) => T | null): T[] {
+function arr<T>(v: unknown, max: number, each: (x: unknown, i: number) => T | null): T[] {
   if (!Array.isArray(v)) return []
   const out: T[] = []
   for (const x of v.slice(0, max)) {
-    const r = each(x)
+    const r = each(x, out.length)
     if (r) out.push(r)
   }
   return out
@@ -247,21 +319,180 @@ function imageUrl(v: unknown): string | null {
   return /^https:\/\/[^\s<>"']+$/i.test(s) && s.length <= 700 ? s : null
 }
 
-export function normalizeContent(raw: unknown): SiteContent {
+/** "SLS K12 powder" -> "sls-k12-powder". Empty if the name has no latin letters or digits. */
+export function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '')
+}
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,59}$/
+
+/* ------------------------------------------------- upgrade of older saved content */
+
+/** The defaults of the first website version. Saved text that still equals one of these counts as "never changed". */
+const LEGACY_V1 = {
+  name: 'Sunshine',
+  seo: {
+    title: 'Sunshine | Sanitation & Industrial Chemical Manufacturer',
+    description: 'Sunshine manufactures dependable sanitation, hygiene and industrial chemical products for homes, businesses and industry.',
+  },
+  hero: {
+    eyebrow: 'Sanitation & Industrial Chemical Manufacturer',
+    title: 'Quality chemicals for a cleaner, safer world',
+    subtitle:
+      'We manufacture dependable sanitation, hygiene and industrial chemical products for homes, businesses and industry, made with care for people and the environment.',
+    primary_label: 'Our products',
+    primary_href: '#products',
+    secondary_label: 'Contact us',
+    secondary_href: '#contact',
+  },
+  about: {
+    eyebrow: 'About us',
+    title: 'A manufacturer you can rely on',
+    text:
+      'Sunshine is a manufacturer of sanitation and industrial chemical products. We combine careful formulation, consistent quality and dependable supply to help our customers keep their spaces clean, safe and productive.\n\nEvery product is made with attention to quality, safety and the environment.',
+    points: ['Consistent product quality', 'Reliable supply for businesses of every size', 'Responsible, safety-conscious production'],
+  },
+  products: {
+    eyebrow: 'What we make',
+    title: 'Our products',
+    subtitle: 'A range of sanitation and industrial chemical solutions for every need.',
+    items: [
+      { title: 'Sanitation & hygiene', text: 'Disinfectants, sanitisers and everyday hygiene products for homes, offices, hotels and public places.', icon: 'spray', image_url: null },
+      { title: 'Industrial cleaning chemicals', text: 'Strong degreasers, detergents and cleaners for factories, workshops and large facilities.', icon: 'factory', image_url: null },
+      { title: 'Water & process chemicals', text: 'Chemicals that support clean water and efficient industrial processes.', icon: 'droplets', image_url: null },
+      { title: 'Bulk & custom supply', text: 'Bulk orders and tailored formulations, packed to suit your business.', icon: 'flask', image_url: null },
+    ],
+  },
+  why: {
+    eyebrow: 'Why Sunshine',
+    title: 'Why customers choose us',
+    subtitle: 'Quality, safety and service in everything we do.',
+    items: [
+      { title: 'Consistent quality', text: 'Careful formulation and steady standards in every batch we make.', icon: 'award' },
+      { title: 'Safe & responsible', text: 'We take safety and the environment seriously in how we make and pack our products.', icon: 'leaf' },
+      { title: 'Reliable supply', text: 'Dependable availability and delivery for retailers and businesses.', icon: 'truck' },
+      { title: 'Friendly support', text: 'Our team is ready to help you choose the right product for your needs.', icon: 'users' },
+    ],
+  },
+  cta: {
+    title: 'Need a quote or a bulk order?',
+    text: 'Tell us what you need and our team will get back to you.',
+    button_label: 'Contact us',
+    button_href: '#contact',
+  },
+  contact: { eyebrow: 'Contact', title: 'Get in touch', subtitle: 'We would love to hear from you.' },
+  footer: { text: 'Quality sanitation and industrial chemical products.' },
+}
+
+/** Same data, whatever the order of the keys (the database re-orders the keys of saved content). */
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i]))
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a)
+    const kb = Object.keys(b)
+    return ka.length === kb.length && ka.every((k) => k in b && sameData((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  }
+  return false
+}
+
+/** Removes every value that still equals the old built-in default, so the new default shows instead. */
+function stripLegacy(raw: unknown, legacy: unknown): unknown {
+  if (Array.isArray(raw)) return sameData(raw, legacy) ? undefined : raw
+  if (raw && typeof raw === 'object') {
+    if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return raw
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const s = stripLegacy(v, (legacy as Record<string, unknown>)[k])
+      if (s !== undefined) out[k] = s
+    }
+    return out
+  }
+  return raw === legacy ? undefined : raw
+}
+
+export function normalizeContent(rawInput: unknown): SiteContent {
   const d = DEFAULT_CONTENT
-  const r = obj(raw)
+  const input = obj(rawInput)
+  // Content saved by the first website version has no "v": whatever the manager never changed
+  // is replaced by the new defaults; everything they did change is kept.
+  const r = input.v === 2 ? input : obj(stripLegacy(input, LEGACY_V1))
+
   const hero = obj(r.hero)
   const about = obj(r.about)
   const products = obj(r.products)
+  const industries = obj(r.industries)
+  const capabilities = obj(r.capabilities)
+  const quality = obj(r.quality)
+  const credentials = obj(r.credentials)
   const why = obj(r.why)
   const cta = obj(r.cta)
+  const enquiry = obj(r.enquiry)
   const contact = obj(r.contact)
   const seo = obj(r.seo)
   const footer = obj(r.footer)
 
   const darkness = Number(hero.darkness)
 
+  const headings = (o: Record<string, unknown>, def: { eyebrow: string; title: string; subtitle: string }) => ({
+    eyebrow: 'eyebrow' in o ? optStr(o.eyebrow, MAX.short) : def.eyebrow,
+    title: str(o.title, def.title, MAX.line) || def.title,
+    subtitle: 'subtitle' in o ? optStr(o.subtitle, 300) : def.subtitle,
+  })
+  const iconItems = (o: Record<string, unknown>, def: IconItem[], max: number, fb: IconKey): IconItem[] =>
+    'items' in o
+      ? arr(o.items, max, (x) => {
+          const it = obj(x)
+          const title = optStr(it.title, MAX.line)
+          if (!title) return null
+          return { title, text: optStr(it.text, 300), icon: icon(it.icon, fb) }
+        })
+      : def
+
+  // Products. The first website version stored {title, text}; those are read as {name, summary}.
+  const usedSlugs = new Set<string>()
+  const cleanProducts: ProductItem[] =
+    'items' in products
+      ? arr(products.items, MAX_PRODUCTS, (x, i) => {
+          const o = obj(x)
+          const name = optStr(o.name ?? o.title, MAX.line)
+          if (!name) return null
+          let slug = typeof o.slug === 'string' && SLUG_RE.test(o.slug) ? o.slug : slugify(name) || `product-${i + 1}`
+          const base = slug
+          for (let n = 2; usedSlugs.has(slug); n++) slug = `${base.slice(0, 56)}-${n}`
+          usedSlugs.add(slug)
+          return {
+            slug,
+            name,
+            category: optStr(o.category, 40),
+            summary: optStr(o.summary ?? o.text, 300),
+            description: optStr(o.description, 2000),
+            applications: arr(o.applications, 10, (a) => optStr(a, 140) || null),
+            packaging: arr(o.packaging, 10, (a) => optStr(a, 80) || null),
+            specs: arr(o.specs, 14, (s) => {
+              const sp = obj(s)
+              const label = optStr(sp.label, 50)
+              const value = optStr(sp.value, 140)
+              return label && value ? { label, value } : null
+            }),
+            icon: icon(o.icon, 'package'),
+            image_url: imageUrl(o.image_url),
+            published: typeof o.published === 'boolean' ? o.published : true,
+          }
+        })
+      : d.products.items
+
   return {
+    v: 2,
     name: str(r.name, d.name, MAX.short) || d.name,
     logo_url: imageUrl(r.logo_url),
     seo: {
@@ -294,38 +525,30 @@ export function normalizeContent(raw: unknown): SiteContent {
       points: 'points' in about ? arr(about.points, 6, (x) => optStr(x, MAX.line) || null) : d.about.points,
       image_url: imageUrl(about.image_url),
     },
-    products: {
-      eyebrow: 'eyebrow' in products ? optStr(products.eyebrow, MAX.short) : d.products.eyebrow,
-      title: str(products.title, d.products.title, MAX.line) || d.products.title,
-      subtitle: 'subtitle' in products ? optStr(products.subtitle, 300) : d.products.subtitle,
-      items: 'items' in products
-        ? arr(products.items, 8, (x) => {
-            const o = obj(x)
-            const title = optStr(o.title, MAX.line)
-            if (!title) return null
-            return { title, text: optStr(o.text, 400), icon: icon(o.icon, 'package'), image_url: imageUrl(o.image_url) }
+    products: { ...headings(products, d.products), items: cleanProducts },
+    industries: { ...headings(industries, d.industries), items: iconItems(industries, d.industries.items, 8, 'building') },
+    capabilities: { ...headings(capabilities, d.capabilities), items: iconItems(capabilities, d.capabilities.items, 6, 'factory') },
+    quality: { ...headings(quality, d.quality), items: iconItems(quality, d.quality.items, 6, 'shield') },
+    credentials: {
+      ...headings(credentials, d.credentials),
+      items: 'items' in credentials
+        ? arr(credentials.items, 8, (x) => {
+            const it = obj(x)
+            const label = optStr(it.label, 80)
+            if (!label) return null
+            return { label, text: optStr(it.text, 200) }
           })
-        : d.products.items,
+        : d.credentials.items,
     },
-    why: {
-      eyebrow: 'eyebrow' in why ? optStr(why.eyebrow, MAX.short) : d.why.eyebrow,
-      title: str(why.title, d.why.title, MAX.line) || d.why.title,
-      subtitle: 'subtitle' in why ? optStr(why.subtitle, 300) : d.why.subtitle,
-      items: 'items' in why
-        ? arr(why.items, 6, (x) => {
-            const o = obj(x)
-            const title = optStr(o.title, MAX.line)
-            if (!title) return null
-            return { title, text: optStr(o.text, 300), icon: icon(o.icon, 'award') }
-          })
-        : d.why.items,
-    },
+    why: { ...headings(why, d.why), items: iconItems(why, d.why.items, 6, 'award') },
     cta: {
+      eyebrow: 'eyebrow' in cta ? optStr(cta.eyebrow, MAX.short) : d.cta.eyebrow,
       title: str(cta.title, d.cta.title, MAX.line) || d.cta.title,
       text: 'text' in cta ? optStr(cta.text, 300) : d.cta.text,
-      button_label: 'button_label' in cta ? optStr(cta.button_label, 40) : d.cta.button_label,
-      button_href: 'button_href' in cta ? safeHref(cta.button_href) : d.cta.button_href,
       image_url: imageUrl(cta.image_url),
+    },
+    enquiry: {
+      notify_email: /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(optStr(enquiry.notify_email, 120)) ? optStr(enquiry.notify_email, 120) : '',
     },
     contact: {
       eyebrow: 'eyebrow' in contact ? optStr(contact.eyebrow, MAX.short) : d.contact.eyebrow,
@@ -359,6 +582,9 @@ export const telegramHref = (h: string) => {
   const handle = h.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '').replace(/^@/, '').trim()
   return /^[A-Za-z0-9_]{3,40}$/.test(handle) ? `https://t.me/${handle}` : ''
 }
+
+/** Products visitors can see. */
+export const publishedProducts = (c: SiteContent) => c.products.items.filter((p) => p.published)
 
 /** Every picture URL currently used by a content object (to tidy up replaced uploads). */
 export function imageUrlsOf(c: SiteContent): string[] {
